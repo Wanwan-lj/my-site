@@ -4,8 +4,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>开发者 · 任务平台</title>
-<meta name="app-version" content="2026-12-21-09">
-<meta name="app-changelog" content="佳昕佳昕在干嘛">
+<meta name="app-version" content="2026-12-21-10">
+<meta name="app-changelog" content="修改了正常工时8小时计算">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
 <style>
@@ -1629,25 +1629,39 @@ function renderWorkHours() {
 }
 
 // 按当前时间自动校准"今天"的工时（仅当今天还没保存过记录时）
+// 规则：09:00 上班，18:00 下班，12:30~13:30 午休不计，标准 8h
 function autoFillTodayWorkHours() {
   const today = todayStr();
   if (state.workHours[today]) return;
 
   const now = new Date();
   const mins = now.getHours() * 60 + now.getMinutes();
-  const startMin = 9 * 60;
-  const endMin = 18 * 60;
+
+  const MORNING_START = 9 * 60;      // 09:00
+  const LUNCH_START   = 12 * 60 + 30; // 12:30
+  const LUNCH_END     = 13 * 60 + 30; // 13:30
+  const WORK_END      = 18 * 60;      // 18:00
 
   let normal = 0, overtime = 0;
-  if (mins <= startMin) {
-    normal = 0; overtime = 0;
-  } else if (mins <= endMin) {
-    normal = (mins - startMin) / 60;
-    overtime = 0;
+
+  if (mins <= MORNING_START) {
+    // 还没上班
+    normal = 0;
+  } else if (mins <= LUNCH_START) {
+    // 上午工作时段
+    normal = (mins - MORNING_START) / 60;
+  } else if (mins <= LUNCH_END) {
+    // 午休：上午已工作 3.5h，午休不计
+    normal = (LUNCH_START - MORNING_START) / 60;   // = 3.5
+  } else if (mins <= WORK_END) {
+    // 下午工作时段：上午 3.5 + 下午已过时间
+    normal = (LUNCH_START - MORNING_START) / 60 + (mins - LUNCH_END) / 60;
   } else {
+    // 下班后：满 8h，超过 18:00 算加班
     normal = 8;
-    overtime = (mins - endMin) / 60;
+    overtime = (mins - WORK_END) / 60;
   }
+
   normal = Math.round(normal * 100) / 100;
   overtime = Math.round(overtime * 100) / 100;
 
@@ -4337,7 +4351,7 @@ document.addEventListener('visibilitychange', () => {
   if(document.visibilityState === 'visible') checkForUpdate();
 });
 window.addEventListener('pageshow', checkForUpdate);
-setInterval(checkForUpdate, 5 * 60 * 1000);
+setInterval(checkForUpdate, 30 * 1000);
 async function boot(){
   try{
     const ses = await sb.auth.getSession();
