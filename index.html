@@ -3,8 +3,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>开发者 · 任务平台</title>
-<meta name="app-version" content="2026-12-21-14">
-<meta name="app-changelog" content="合并了AI和本地助手，增加开关按钮">
+<meta name="app-version" content="2026-12-21-15">
+<meta name="app-changelog" content="优化了天气数据">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
 <style>
@@ -3140,9 +3140,24 @@ updateClock();
 const WEATHER_CITY_KEY = 'nexus_weather_city';
 function getWeatherCity(){ return localStorage.getItem(WEATHER_CITY_KEY) || '北京'; }
 
+// 中文城市名 → 英文/拼音（常见城市；没有的走原名）
+const CITY_CN_TO_EN = {
+  '大连': 'Dalian', '北京': 'Beijing', '上海': 'Shanghai', '广州': 'Guangzhou',
+  '深圳': 'Shenzhen', '杭州': 'Hangzhou', '南京': 'Nanjing', '成都': 'Chengdu',
+  '武汉': 'Wuhan', '西安': 'Xian', '重庆': 'Chongqing', '天津': 'Tianjin',
+  '苏州': 'Suzhou', '青岛': 'Qingdao', '沈阳': 'Shenyang', '哈尔滨': 'Harbin',
+  '长春': 'Changchun', '济南': 'Jinan', '郑州': 'Zhengzhou', '长沙': 'Changsha',
+  '福州': 'Fuzhou', '厦门': 'Xiamen', '昆明': 'Kunming', '贵阳': 'Guiyang',
+  '南宁': 'Nanning', '海口': 'Haikou', '太原': 'Taiyuan', '石家庄': 'Shijiazhuang',
+  '合肥': 'Hefei', '南昌': 'Nanchang', '兰州': 'Lanzhou', '银川': 'Yinchuan',
+  '西宁': 'Xining', '乌鲁木齐': 'Urumqi', '呼和浩特': 'Hohhot', '拉萨': 'Lhasa'
+};
+
 async function geocodeCity(cityName){
   try{
-    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityName)}&count=1&language=zh&format=json`;
+    // 中文 → 英文/拼音（避免 Open-Meteo 中文匹配到错误地点）
+    const queryName = CITY_CN_TO_EN[cityName] || cityName;
+    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(queryName)}&count=1&language=zh&format=json`;
     const res = await fetch(url);
     if(!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
