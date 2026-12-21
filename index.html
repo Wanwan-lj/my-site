@@ -1,11 +1,10 @@
-<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>开发者 · 任务平台</title>
-<meta name="app-version" content="2026-12-21-12">
-<meta name="app-changelog" content="修改了消息提示为消除bug">
+<meta name="app-version" content="2026-12-21-13">
+<meta name="app-changelog" content="合并了AI和本地助手，增加开关按钮">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
 <style>
@@ -333,6 +332,10 @@ body.light .fc{--fc-page-bg-color:#fff}
 .pwd-wrap .input{padding-right:40px}
 .pwd-eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:28px;height:28px;border:none;background:transparent;color:var(--muted);cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;border-radius:6px;transition:all .2s}
 .pwd-eye:hover{background:rgba(99,102,241,.18);color:var(--primary-soft)}
+.ai-switch{width:46px;height:26px;border-radius:999px;background:rgba(255,255,255,.12);position:relative;cursor:pointer;transition:background .25s;border:none;flex:none}
+.ai-switch::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .25s;box-shadow:0 2px 4px rgba(0,0,0,.3)}
+.ai-switch.on{background:#10b981}
+.ai-switch.on::after{left:23px}
 </style>
 </head>
 <body class="dark">
@@ -401,6 +404,7 @@ body.light .fc{--fc-page-bg-color:#fff}
         <button class="nav-link" data-view="passgen">密码生成</button>
         <button class="nav-link" data-view="messages" id="navMsgBtn">消息 <span id="globalUnread" class="nav-badge" hidden>0</span></button>
         <button class="nav-link" data-view="profile">个人中心</button>
+		<button class="nav-link" data-view="settings">设置</button>
         <button class="nav-link" data-view="admin" id="navAdmin" hidden>用户管理</button>
       </nav>
       <div class="nav-actions">
@@ -653,6 +657,19 @@ body.light .fc{--fc-page-bg-color:#fff}
         <button class="btn block" id="btnSubmitPassword">确认修改</button>
       </div>
     </section>
+	
+	<section class="view" id="view-settings" hidden>
+      <div class="card" style="max-width:520px;margin:0 auto">
+        <div class="card-head"><h3>设置</h3></div>
+        <div class="info-row" style="align-items:center">
+          <div>
+            <div style="font-size:14px;font-weight:600">助手浮窗</div>
+            <div style="font-size:12px;color:var(--muted);margin-top:3px">开启后右下角显示助手 / 客服浮窗</div>
+          </div>
+          <button class="ai-switch" id="setAiFabSwitch" onclick="toggleAiFabSetting(this)"></button>
+        </div>
+      </div>
+    </section>
 
     <section class="view" id="view-admin" hidden>
       <div class="card" style="margin-bottom:18px">
@@ -685,33 +702,14 @@ body.light .fc{--fc-page-bg-color:#fff}
 
 <div class="weather-panel" id="weatherPanel"></div>
 
-<div class="ai-fab" id="aiFab" title="本地助手（可拖动）">🤖</div>
-<div class="ai-panel" id="aiPanel">
-  <div class="ai-header">
-    <span>开发者 本地小助手</span>
-    <div style="display:flex;gap:10px;font-size:12px;font-weight:normal">
-      <span class="link" onclick="clearAIChat()">🗑️ 清空</span>
-      <span class="link" onclick="toggleAIPanel()">✖ 关闭</span>
-    </div>
-  </div>
-  <div class="ai-messages" id="aiMessages">
-    <div class="ai-msg assistant">
-      <div class="ai-msg-body">你好！我是本地小助手（无需填 Key，不花钱）。你可以问我：<br><br>👉 <b>今天有什么任务</b><br>👉 <b>进行中的任务</b><br>👉 <b>我是谁</b><br>👉 <b>讲个笑话</b><br>👉 <b>现在几点</b><br>👉 <b>最近有什么节假日</b></div>
-    </div>
-  </div>
-  <div class="ai-input-area">
-    <textarea class="ai-input" id="aiInput" placeholder="输入问题... (Shift+Enter 换行)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendAIMessage();}"></textarea>
-    <button class="btn" onclick="sendAIMessage()">发送</button>
-  </div>
-</div>
-
 <!-- 客服悬浮按钮与面板 -->
 <button class="cs-fab" id="csFab" title="联系客服">🎧</button>
 <div class="cs-panel" id="csPanel">
-  <div class="cs-header">
-    <span>开发者 客服</span>
+    <div class="cs-header">
+    <span id="csPanelTitle">开发者 助手</span>
     <div style="display:flex;gap:8px;font-size:12px;font-weight:normal">
-      <span class="link" onclick="csGoAgent()">转人工</span>
+      <span class="link" id="csGoAgentBtn" onclick="csGoAgent()">转人工</span>
+      <span class="link" id="csExitAgentBtn" style="display:none;color:var(--warn)" onclick="csExitAgent()">退出人工</span>
       <span class="link" onclick="toggleCSPanel()">✖</span>
     </div>
   </div>
@@ -3638,9 +3636,10 @@ async function sendAIMessage(){
 async function aiSummarize(){
   const text = $('#summaryInput').value.trim();
   if(!text) return toast('请先写点总结内容', 'err');
-  if(!$('#aiPanel').classList.contains('show')) toggleAIPanel();
-  $('#aiInput').value = '帮我总结';
-  sendAIMessage();
+  const panel = document.getElementById('csPanel');
+  if(panel && !panel.classList.contains('show')) toggleCSPanel();
+  $('#csInput').value = '帮我总结';
+  csSendMessage();
 }
 
 // ===== 密码生成器 =====
@@ -3817,7 +3816,7 @@ function toggleCSPanel(){
   const panel = $('#csPanel');
   const wasShow = panel.classList.contains('show');
   panel.classList.toggle('show');
-  if(!wasShow) positionCSPanel();
+  if(!wasShow){ positionCSPanel(); if(typeof updateCsAgentUI === 'function') updateCsAgentUI(); }
 }
 
 function positionCSPanel(){
@@ -4077,6 +4076,7 @@ async function csSendMessage(){
     }
     state.csAwaitingRating = false;
     csShowRating();
+    updateCsAgentUI();
     return;
   }
 
@@ -4104,6 +4104,39 @@ async function csSendMessage(){
   setTimeout(() => csAddMessage('agent', reply), 300);
 }
 
+function updateCsAgentUI(){
+  const goBtn = document.getElementById('csGoAgentBtn');
+  const exitBtn = document.getElementById('csExitAgentBtn');
+  const title = document.getElementById('csPanelTitle');
+  const isAgent = !!state.csAgentMode;
+  if(goBtn) goBtn.style.display = isAgent ? 'none' : '';
+  if(exitBtn) exitBtn.style.display = isAgent ? '' : 'none';
+  if(title) title.textContent = isAgent ? '开发者 人工客服' : '开发者 助手';
+}
+
+async function csExitAgent(){
+  if(!state.csAgentMode) return toast('当前不在人工服务', 'err');
+  try{
+    const roomId = await csGetOrCreateRoom();
+    if(roomId){
+      await sb.from('chat_messages').insert({
+        room_id: roomId,
+        sender_id: state.user.id,
+        sender_name: state.profile.nickname,
+        content: '[结束会话] 用户主动退出人工服务。'
+      });
+    }
+  } catch(e){ console.warn(e); }
+  state.csAgentMode = false;
+  if(state.csAgentChannel){ sb.removeChannel(state.csAgentChannel); state.csAgentChannel = null; }
+  state.csAssignedAdmin = null;
+  state.csAwaitingRating = false;
+  state.csRatingShown = false;
+  csAddMessage('agent', '已退出人工服务，如需帮助可再次转人工。');
+  updateCsAgentUI();
+  toast('已退出人工服务', 'ok');
+}
+
 async function csGoAgent(){
   if(state.csAgentMode && state.csAssignedAdmin) return;
   csAddMessage('agent', '正在为您转接人工客服...');
@@ -4126,6 +4159,8 @@ async function csGoAgent(){
 
   state.csAgentMode = true;
   state.csAwaitingRating = false;
+  updateCsAgentUI();
+
   csAddMessage('admin', `您好，我是管理员 **${admin.nickname || admin.account}**。请问有什么可以帮您？`);
 
   await sb.from('chat_messages').insert({
@@ -4416,8 +4451,26 @@ async function boot(){
     toast('连接服务器失败，请检查网络', 'err');
   }
 }
-
+applyAiFabVisible();
 boot();
+// ===== 助手浮窗显示开关 =====
+const AI_FAB_VISIBLE_KEY = 'nexus_ai_fab_visible';
+function getAiFabVisible(){ return localStorage.getItem(AI_FAB_VISIBLE_KEY) !== '0'; }
+function applyAiFabVisible(){
+  const visible = getAiFabVisible();
+  const fab = document.getElementById('csFab');
+  const panel = document.getElementById('csPanel');
+  if(fab) fab.style.display = visible ? '' : 'none';
+  if(!visible && panel) panel.classList.remove('show');
+  const sw = document.getElementById('setAiFabSwitch');
+  if(sw) sw.classList.toggle('on', visible);
+}
+function toggleAiFabSetting(el){
+  const cur = getAiFabVisible();
+  localStorage.setItem(AI_FAB_VISIBLE_KEY, cur ? '0' : '1');
+  applyAiFabVisible();
+  if(typeof toast === 'function') toast(getAiFabVisible() ? '已显示助手浮窗' : '已隐藏助手浮窗', 'ok');
+}
 </script>
 
 <script>
