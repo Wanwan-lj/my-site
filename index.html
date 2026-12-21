@@ -4,6 +4,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>开发者 · 任务平台</title>
+<meta name="app-version" content="2026-12-21-03">
+<meta name="app-changelog" content="新增工时自动校准；日历标注休/班；登录页密码显示按钮">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
 <style>
@@ -327,6 +329,10 @@ body.light .fc{--fc-page-bg-color:#fff}
 .emoji-item:hover{background:var(--input-bg)}
 .btn-emoji{background:var(--input-bg);border:1px solid var(--line-soft);border-radius:8px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-size:20px;cursor:pointer;transition:all .2s;color:var(--text)}
 .btn-emoji:hover{background:rgba(99,102,241,.15);border-color:var(--line)}
+.pwd-wrap{position:relative;display:flex;align-items:center}
+.pwd-wrap .input{padding-right:40px}
+.pwd-eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:28px;height:28px;border:none;background:transparent;color:var(--muted);cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;border-radius:6px;transition:all .2s}
+.pwd-eye:hover{background:rgba(99,102,241,.18);color:var(--primary-soft)}
 </style>
 </head>
 <body class="dark">
@@ -343,7 +349,12 @@ body.light .fc{--fc-page-bg-color:#fff}
         <div class="acct-drop" id="acctDrop"></div>
       </div>
     </div>
-    <div class="field"><label>密码</label><input id="loginPassword" class="input" type="password" placeholder="请输入密码" autocomplete="current-password" /></div>
+    <div class="field"><label>密码</label>
+	<div class="pwd-wrap">
+    <input id="loginPassword" class="input" type="password" placeholder="请输入密码" autocomplete="current-password" style="padding-right:40px" />
+    <button type="button" class="pwd-eye" id="pwdEye" title="显示/隐藏密码" onclick="togglePwd('loginPassword','pwdEye')">👁️</button>
+	</div>
+	</div>
     <div class="auth-row">
       <label class="check"><input type="checkbox" id="rememberAccount" /><span>记住账号</span></label>
       <label class="check"><input type="checkbox" id="rememberPassword" /><span>记住密码</span></label>
@@ -4100,6 +4111,18 @@ csBindRating();
 
 $('#csInput').addEventListener('input', csResetInactivityTimer);
 $('#csInput').addEventListener('focus', csResetInactivityTimer);
+function togglePwd(inputId, eyeId){
+  const input = document.getElementById(inputId);
+  const eye = document.getElementById(eyeId);
+  if(!input) return;
+  if(input.type === 'password'){
+    input.type = 'text';
+    if(eye) eye.textContent = '🙈';
+  } else {
+    input.type = 'password';
+    if(eye) eye.textContent = '👁️';
+  }
+}
 // ===== 认证事件 =====
 function bindAuthEvents(){
   const toggle = $('#acctToggle'), drop = $('#acctDrop');
@@ -4279,6 +4302,42 @@ $('#searchInput').addEventListener('input', e => {
   renderProjects();
 });
 
+// ===== 版本更新检测（读 meta） =====
+const APP_VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || '0';
+let updateNotified = false;
+
+async function checkForUpdate(){
+  if(updateNotified) return;
+  try{
+    const res = await fetch(location.href, { cache: 'no-store' });
+    const html = await res.text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const verMeta = doc.querySelector('meta[name="app-version"]');
+    const logMeta = doc.querySelector('meta[name="app-changelog"]');
+    const newVer = verMeta ? verMeta.content : '';
+    if(newVer && newVer !== APP_VERSION){
+      const changelog = logMeta ? logMeta.content : '';
+      updateNotified = true;
+      showUpdateBanner(changelog);
+    }
+  } catch(e){}
+}
+
+function showUpdateBanner(changelog){
+  if(document.getElementById('updateBanner')) return;
+  const el = document.createElement('div');
+  el.id = 'updateBanner';
+  el.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:linear-gradient(90deg,#6366f1,#8b5cf6);color:#fff;padding:10px 16px;display:flex;align-items:center;justify-content:center;gap:12px;font-size:13px;box-shadow:0 4px 12px rgba(0,0,0,.3);flex-wrap:wrap';
+  const logHtml = changelog ? `<span style="opacity:.9">${esc(changelog)}</span>` : '';
+  el.innerHTML = `✨ 页面有新版本 ${logHtml} <button onclick="location.reload()" style="background:#fff;color:#6366f1;border:none;border-radius:6px;padding:4px 12px;font-weight:700;cursor:pointer">立即刷新</button>`;
+  document.body.appendChild(el);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible') checkForUpdate();
+});
+window.addEventListener('pageshow', checkForUpdate);
+setInterval(checkForUpdate, 5 * 60 * 1000);
 async function boot(){
   try{
     const ses = await sb.auth.getSession();
