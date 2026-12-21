@@ -3,7 +3,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>开发者 · 任务平台</title>
-<meta name="app-version" content="2026-12-21-13">
+<meta name="app-version" content="2026-12-21-14">
 <meta name="app-changelog" content="合并了AI和本地助手，增加开关按钮">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
@@ -4451,8 +4451,6 @@ async function boot(){
     toast('连接服务器失败，请检查网络', 'err');
   }
 }
-applyAiFabVisible();
-boot();
 // ===== 助手浮窗显示开关 =====
 const AI_FAB_VISIBLE_KEY = 'nexus_ai_fab_visible';
 function getAiFabVisible(){ return localStorage.getItem(AI_FAB_VISIBLE_KEY) !== '0'; }
@@ -4471,6 +4469,8 @@ function toggleAiFabSetting(el){
   applyAiFabVisible();
   if(typeof toast === 'function') toast(getAiFabVisible() ? '已显示助手浮窗' : '已隐藏助手浮窗', 'ok');
 }
+applyAiFabVisible();
+boot();
 </script>
 
 <script>
