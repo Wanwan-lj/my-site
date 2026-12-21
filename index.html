@@ -4,8 +4,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>开发者 · 任务平台</title>
-<meta name="app-version" content="2026-12-21-10">
-<meta name="app-changelog" content="修改了正常工时8小时计算">
+<meta name="app-version" content="2026-12-21-11">
+<meta name="app-changelog" content="修改了群聊相关功能">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
 <style>
@@ -2442,6 +2442,21 @@ function openInviteModal(){
   `);
 }
 
+async function sendSystemMsg(roomId, text){
+  try{
+    await sb.from('chat_messages').insert({
+      room_id: roomId,
+      sender_id: state.user.id,
+      sender_name: '系统',
+      content: '[系统] ' + text,
+      is_recalled: false,
+      is_edited: false
+    });
+    // 如果当前正开着这个群的聊天，立刻刷新显示系统消息
+    if(state.currentRoom && state.currentRoom.id === roomId) fetchMessages();
+  } catch(e){ console.warn('系统消息发送失败', e); }
+}
+
 async function submitInvite(){
   const room = state.currentRoom;
   if(!room) return;
@@ -2453,6 +2468,12 @@ async function submitInvite(){
   if(res.error) return toast(res.error.message, 'err');
 
   room.members = newMembers;
+    const invitedNames = selected.map(id => {
+    const u = state.users.find(x => x.id === id);
+    return u ? (u.nickname || u.account) : '成员';
+  }).join('、');
+  const inviterName = state.profile.nickname || state.profile.account || '管理员';
+  await sendSystemMsg(room.id, `${inviterName} 邀请 ${invitedNames} 加入了群聊`);
   toast(`已邀请 ${selected.length} 人加入群聊`, 'ok');
   renderMemberManager();
   renderIMSidebar();
@@ -2476,11 +2497,18 @@ async function kickMember(userId){
 
   room.members = newMembers;
   room.admins = newAdmins;
+    const adminOperator = state.profile.nickname || '群主';
+  await sendSystemMsg(room.id, `${adminOperator} ${isCurrentlyAdmin ? '取消' : '设置'}了 ${targetName} 的管理员`);
+    const kickerName = state.profile.nickname || state.profile.account || '管理员';
+  if(userId !== state.user.id){
+    await sendSystemMsg(room.id, `${kickerName} 将 ${targetName} 移出了群聊`);
+  }
   
   if(userId === state.user.id){
     if(state.unreadMessages[room.id]) { delete state.unreadMessages[room.id]; saveUnread(); }
     if(state.lastReadAt[room.id]) { delete state.lastReadAt[room.id]; saveLastRead(); }
     state.chatRooms = state.chatRooms.filter(r => r.id !== room.id);
+	  await sendSystemMsg(room.id, `${state.profile.nickname || '成员'} 退出了群聊`);
     state.currentRoom = null;
     $('#imHeaderTitle').textContent = '请选择联系人';
     $('#btnManageGroup').hidden = true;
@@ -2536,6 +2564,8 @@ async function transferOwner(userId){
 
   room.owner_id = userId;
   room.admins = admins;
+    const oldName = state.profile.nickname || '原群主';
+  await sendSystemMsg(room.id, `${oldName} 将群主转让给了 ${targetName}`);
   toast('群主已转让', 'ok');
   renderMemberManager();
   openRoom(room.id, 'group');
@@ -2551,6 +2581,8 @@ async function disbandGroup(){
   showLoading(true);
   try{
     const res = await sb.from('chat_rooms').delete().eq('id', room.id);
+	  // 群解散前先发系统消息（记录会随群删，但正在看的人能收到）
+  await sendSystemMsg(room.id, `${state.profile.nickname || '群主'} 解散了群聊`);
     if(res.error) throw new Error(res.error.message);
 
     state.chatRooms = state.chatRooms.filter(r => r.id !== room.id);
@@ -2673,6 +2705,14 @@ function closeMentionPopup(){
 }
 
 function renderMsgHTML(m){
+// 系统消息：灰字居中
+  if (m.content && m.content.startsWith('[系统]')) {
+    return `<div class="im-msg" data-id="${esc(m.id)}">
+      <div style="font-size:12px;color:var(--muted);width:100%;text-align:center;margin:4px 0;">
+        ${esc(m.content.replace('[系统]', '').trim())}
+      </div>
+    </div>`;
+  }
   const isMine = m.sender_id === state.user.id;
   
   if (m.is_recalled) {
