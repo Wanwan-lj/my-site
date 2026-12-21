@@ -4,8 +4,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>开发者 · 任务平台</title>
-<meta name="app-version" content="2026-12-21-11">
-<meta name="app-changelog" content="修改了群聊相关功能">
+<meta name="app-version" content="2026-12-21-12">
+<meta name="app-changelog" content="修改了消息提示为消除bug">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
 <style>
@@ -2159,18 +2159,24 @@ async function setSubRole(uid, subRole){
 // ===== 未读消息清理与角标 =====
 function updateGlobalUnread(){
   let total = 0;
-  const validRoomIds = new Set(state.chatRooms.map(r => r.id));
-  
+  const myId = state.user ? state.user.id : '';
+  // 只认「我参与的」房间（members 含我）
+  const validRoomIds = new Set(
+    (state.chatRooms || [])
+      .filter(r => Array.isArray(r.members) && r.members.includes(myId))
+      .map(r => r.id)
+  );
+
   for(const rId in state.unreadMessages){
     if(!validRoomIds.has(rId)){
-      delete state.unreadMessages[rId];
+      delete state.unreadMessages[rId];   // 不在我参与的房间里 → 清掉残留未读
     } else {
       total += state.unreadMessages[rId];
     }
   }
-  
+
   saveUnread();
-  
+
   const badge = $('#globalUnread');
   if(total > 0){ badge.textContent = total > 99 ? '99+' : total; badge.hidden = false; }
   else { badge.hidden = true; }
@@ -2853,19 +2859,27 @@ function loadLastRead(){ try{ state.lastReadAt = JSON.parse(localStorage.getItem
 
 async function computeUnread(){
   loadLastRead();
-  if(!state.chatRooms.length){ state.unreadMessages = {}; saveUnread(); return; }
-  const roomIds = state.chatRooms.map(r => r.id);
+  const myId = state.user.id;
+  // 只算我参与的群聊/私聊
+  const myRooms = (state.chatRooms || []).filter(r =>
+    Array.isArray(r.members) && r.members.includes(myId)
+  );
+  if(!myRooms.length){ state.unreadMessages = {}; saveUnread(); return; }
+
+  const roomIds = myRooms.map(r => r.id);
   const weekAgo = new Date(Date.now() - 7*24*3600*1000).toISOString();
   const q = await sb.from('chat_messages').select('room_id, sender_id, created_at')
     .in('room_id', roomIds).gte('created_at', weekAgo);
   if(q.error) return;
+
   const unread = {};
   (q.data || []).forEach(m => {
-    if(m.sender_id === state.user.id) return;
+    if(m.sender_id === myId) return;
     const lr = state.lastReadAt[m.room_id] || 0;
     if(new Date(m.created_at).getTime() > lr) unread[m.room_id] = (unread[m.room_id] || 0) + 1;
   });
-  state.unreadMessages = unread; saveUnread();
+  state.unreadMessages = unread;
+  saveUnread();
 }
 
 function initRealtime(){
