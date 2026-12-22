@@ -3,8 +3,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>开发者 · 任务平台</title>
-<meta name="app-version" content="2026-12-22-03">
-<meta name="app-changelog" content="新增功能在线状态">
+<meta name="app-version" content="2026-12-22-04">
+<meta name="app-changelog" content="新增功能头像修改">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
 <style>
@@ -628,8 +628,13 @@ body.light .fc{--fc-page-bg-color:#fff}
 	    <section class="view" id="view-profile" hidden>
       <div class="card" style="max-width:500px;margin:0 auto">
         <div class="card-head"><h3>个人中心</h3></div>
-        <div style="text-align:center;margin-bottom:20px">
-          <span class="avatar" style="width:60px;height:60px;font-size:24px" id="profAvatar">U</span>
+                <div style="text-align:center;margin-bottom:20px">
+          <span class="avatar" id="profAvatar" style="width:60px;height:60px;font-size:24px;cursor:pointer" title="点击更换头像" onclick="pickAvatarFile()"></span>
+          <div style="margin-top:8px">
+            <button class="btn sm ghost" onclick="pickAvatarFile()">更换头像</button>
+            <button class="btn sm ghost" onclick="clearAvatar()">恢复默认</button>
+          </div>
+          <input type="file" id="avatarFileInput" accept="image/*" style="display:none" onchange="uploadAvatar(this.files[0])" />
         </div>
         <div class="field" style="margin-bottom:14px"><label>账号</label><input class="input" id="profAccount" disabled /></div>
         <div class="info-row"><span>角色</span><span id="profRole">—</span></div>
@@ -1020,7 +1025,12 @@ function isSuperAdmin(){ return !!(state.profile && state.profile.account === SU
 function updateNavUser(){
   const name = state.profile.nickname || '用户';
   $('#navNick').textContent = name;
-  $('#navAvatar').textContent = name.slice(0,1).toUpperCase();
+  const navA = $('#navAvatar');
+  if(state.profile.avatar_url){
+    navA.innerHTML = `<img src="${esc(state.profile.avatar_url)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%" />`;
+  } else {
+    navA.textContent = name.slice(0,1).toUpperCase();
+  }
 }
 function renderAll(){
   renderStats(); renderProjects(); renderPool(); renderNotes(); renderTrend();
@@ -1857,13 +1867,57 @@ $('#summaryInput').addEventListener('input', () => {
   state.summaryTimer = setTimeout(async () => { state.summaries[todayStr()] = $('#summaryInput').value; await saveWorkData({ summaries: state.summaries }); }, 1000);
 });
 
+// ===== 头像上传 =====
+function pickAvatarFile(){
+  const inp = document.getElementById('avatarFileInput');
+  if(inp) inp.click();
+}
+
+async function saveAvatarUrl(url){
+  const res = await sb.from('profiles').update({ avatar_url: url }).eq('id', state.user.id);
+  if(res.error) throw new Error(res.error.message);
+  state.profile.avatar_url = url;
+  renderProfile();
+  updateNavUser();
+  toast('头像已更新', 'ok');
+}
+
+async function uploadAvatar(file){
+  if(!file) return;
+  if(!file.type.startsWith('image/')) return toast('请选择图片文件', 'err');
+  if(file.size > 2 * 1024 * 1024) return toast('图片不能超过 2MB', 'err');
+  showLoading(true);
+  try{
+    const ext = (file.name.split('.').pop() || 'png').toLowerCase();
+    const path = `${state.user.id}/avatar_${Date.now()}.${ext}`;
+    const up = await sb.storage.from('avatars').upload(path, file, { upsert: true });
+    if(up.error) throw new Error(up.error.message);
+    const pub = sb.storage.from('avatars').getPublicUrl(path);
+    const url = pub.data.publicUrl;
+    await saveAvatarUrl(url);
+  } catch(e){ toast('上传失败: ' + e.message, 'err'); }
+  finally{ showLoading(false); }
+}
+
+async function clearAvatar(){
+  if(!confirm('恢复默认头像（首字母）？')) return;
+  showLoading(true);
+  try{ await saveAvatarUrl(null); }
+  catch(e){ toast(e.message, 'err'); }
+  finally{ showLoading(false); }
+}
+
 // ===== 个人中心 =====
 function renderProfile(){
   const name = state.profile.nickname || '用户';
   const acc = state.profile.account || (state.user.email || '').replace(DOMAIN,'');
 
   const profAvatarEl = $('#profAvatar');
-  profAvatarEl.textContent = name.slice(0,1).toUpperCase();
+  if(state.profile.avatar_url){
+    profAvatarEl.innerHTML = `<img src="${esc(state.profile.avatar_url)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%" />`;
+  } else {
+    profAvatarEl.textContent = name.slice(0,1).toUpperCase();
+  }
 
   $('#profAccount').value = acc;
   $('#inputNickname').value = state.profile.nickname || '';
@@ -2222,9 +2276,8 @@ function renderIMSidebar(){
     const room = state.chatRooms.find(r => r.type === 'direct' && Array.isArray(r.members) && r.members.includes(myId) && r.members.includes(u.id));
     const unread = room ? (state.unreadMessages[room.id] || 0) : 0;
     const isActive = state.currentRoom && state.currentRoom.type === 'direct' && Array.isArray(state.currentRoom.members) && state.currentRoom.members.includes(u.id);
-    const online = (typeof isUserOnline === 'function') && isUserOnline(u.id);
     return `<div class="im-contact ${isActive ? 'active' : ''}" onclick="startDirectChat('${u.id}')">
-      <div class="avatar" style="width:24px;height:24px;font-size:10px">${esc((u.nickname||'U').slice(0,1))}</div>
+      <div class="avatar" style="width:24px;height:24px;font-size:10px;overflow:hidden">${u.avatar_url ? `<img src="${esc(u.avatar_url)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%" />` : esc((u.nickname||'U').slice(0,1))}</div>
       <span>${esc(u.nickname || u.account)}</span>
       ${unread > 0 ? `<span class="im-unread">${unread}</span>` : ''}
     </div>`;
@@ -2307,6 +2360,14 @@ function openGroupEditModal(){
 
   openModal(`
     <div class="modal-head"><h3>编辑群资料</h3><button class="modal-close" onclick="closeModal()">×</button></div>
+    <div class="field" style="margin-bottom:16px;text-align:center">
+      <label>群头像</label>
+      <div style="margin:10px 0">
+        <span class="group-avatar" id="editGroupAvatar" style="width:64px;height:64px;font-size:26px;display:inline-flex;align-items:center;justify-content:center;overflow:hidden">${room.avatar_url ? `<img src="${esc(room.avatar_url)}" style="width:100%;height:100%;object-fit:cover;border-radius:50%" />` : esc((room.name||'群').slice(0,1))}</span>
+      </div>
+      <button type="button" class="btn sm ghost" onclick="pickGroupAvatarFile()">更换群头像</button>
+      <input type="file" id="groupAvatarFileInput" accept="image/*" style="display:none" onchange="uploadGroupAvatar(this.files[0])" />
+    </div>
     <div class="field" style="margin-bottom:20px; margin-top:10px;">
       <label>群名称</label>
       <input class="input" id="editGroupName" value="${esc(room.name || '')}" maxlength="30" placeholder="请输入群名称" />
@@ -2316,6 +2377,37 @@ function openGroupEditModal(){
       <button class="btn" onclick="saveGroupEdit()">保存</button>
     </div>
   `);
+}
+
+function pickGroupAvatarFile(){
+  const inp = document.getElementById('groupAvatarFileInput');
+  if(inp) inp.click();
+}
+
+async function uploadGroupAvatar(file){
+  const room = state.currentRoom;
+  if(!room || !file) return;
+  if(!file.type.startsWith('image/')) return toast('请选择图片文件', 'err');
+  if(file.size > 2 * 1024 * 1024) return toast('图片不能超过 2MB', 'err');
+  showLoading(true);
+  try{
+    const ext = (file.name.split('.').pop() || 'png').toLowerCase();
+    const path = `group_${room.id}_${Date.now()}.${ext}`;
+    const up = await sb.storage.from('avatars').upload(path, file, { upsert: true });
+    if(up.error) throw new Error(up.error.message);
+    const pub = sb.storage.from('avatars').getPublicUrl(path);
+    const url = pub.data.publicUrl;
+    const res = await sb.from('chat_rooms').update({ avatar_url: url }).eq('id', room.id);
+    if(res.error) throw new Error(res.error.message);
+    room.avatar_url = url;
+    state.chatRooms = state.chatRooms.map(r => r.id === room.id ? Object.assign({}, r, { avatar_url: url }) : r);
+    state.currentRoom = state.chatRooms.find(r => r.id === room.id);
+    const editAva = document.getElementById('editGroupAvatar');
+    if(editAva) editAva.innerHTML = `<img src="${esc(url)}" style="width:100%;height:100%;object-fit:cover;border-radius:50%" />`;
+    toast('群头像已更新', 'ok');
+    renderIMSidebar();
+  } catch(e){ toast('上传失败: ' + e.message, 'err'); }
+  finally{ showLoading(false); }
 }
 
 async function saveGroupEdit(){
@@ -2395,6 +2487,7 @@ function renderMemberManager(){
       id: uid,
       name: u ? (u.nickname || u.account) : '未知用户',
       account: u ? (u.account || '') : '',
+      avatar_url: u ? (u.avatar_url || '') : '',
       isOwner: uid === room.owner_id,
       isAdmin: (Array.isArray(room.admins) ? room.admins : []).includes(uid),
       isSelf: uid === state.user.id
@@ -2412,7 +2505,7 @@ function renderMemberManager(){
     <div class="member-list">
       ${members.map(m => `
         <div class="member-item">
-          <span class="avatar">${esc(m.name.slice(0,1))}</span>
+          <span class="avatar" style="overflow:hidden">${m.avatar_url ? `<img src="${esc(m.avatar_url)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%" />` : esc(m.name.slice(0,1))}</span>
           <div class="member-info">
             <span class="member-name">${esc(m.name)}${m.isSelf ? '<span class="member-badge-self">（我）</span>' : ''}</span>
             <span style="font-size:11px;color:var(--muted)">${esc(m.account)}</span>
@@ -2717,7 +2810,6 @@ function closeMentionPopup(){
 }
 
 function renderMsgHTML(m){
-// 系统消息：灰字居中
   if (m.content && m.content.startsWith('[系统]')) {
     return `<div class="im-msg" data-id="${esc(m.id)}">
       <div style="font-size:12px;color:var(--muted);width:100%;text-align:center;margin:4px 0;">
@@ -2725,8 +2817,12 @@ function renderMsgHTML(m){
       </div>
     </div>`;
   }
+
   const isMine = m.sender_id === state.user.id;
-  
+  const senderUser = state.users.find(u => u.id === m.sender_id);
+  const senderAvatar = senderUser ? senderUser.avatar_url : '';
+  const senderInitial = (m.sender_name || 'U').slice(0,1);
+
   if (m.is_recalled) {
     return `<div class="im-msg ${isMine ? 'mine' : ''}" data-id="${esc(m.id)}">
       <div style="font-size:12px;color:var(--muted);width:100%;text-align:center;margin: 4px 0;">
@@ -2734,7 +2830,7 @@ function renderMsgHTML(m){
       </div>
     </div>`;
   }
-  
+
   const content = String(m.content || '');
   const myName = state.profile ? state.profile.nickname : '';
 
@@ -2768,7 +2864,7 @@ function renderMsgHTML(m){
   const editedTag = m.is_edited ? ' <span style="font-size:10px;color:rgba(255,255,255,.5);">(已编辑)</span>' : '';
 
   return `<div class="im-msg ${isMine ? 'mine' : ''}" data-id="${esc(m.id)}">
-    <div class="avatar">${esc((m.sender_name||'U').slice(0,1))}</div>
+    <div class="avatar" style="overflow:hidden">${senderAvatar ? `<img src="${esc(senderAvatar)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%" />` : esc(senderInitial)}</div>
     <div>
       <div class="im-msg-name">${esc(m.sender_name||'成员')} ${fmtDateTime(m.created_at).slice(11)}</div>
       <div class="im-msg-body">${bodyHtml}${editedTag}</div>
