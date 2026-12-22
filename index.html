@@ -3,7 +3,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>开发者 · 任务平台</title>
-<meta name="app-version" content="2026-12-22-05">
+<meta name="app-version" content="2026-12-22-06">
 <meta name="app-changelog" content="新增功能头像修改">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
@@ -1015,6 +1015,7 @@ async function afterLogin(){
     await computeUnread();
     updateGlobalUnread();
     initRealtime();
+    if(typeof initDbWatch === 'function') initDbWatch();
 	if(typeof resetIdleTimer === 'function') resetIdleTimer();
   } catch(e){ showLoading(false); toast('加载失败: ' + e.message, 'err'); }
 }
@@ -1877,9 +1878,34 @@ async function saveAvatarUrl(url){
   const res = await sb.from('profiles').update({ avatar_url: url }).eq('id', state.user.id);
   if(res.error) throw new Error(res.error.message);
   state.profile.avatar_url = url;
+  // 同步到 state.users，消息页/侧栏/群成员里的「自己」头像才会立刻变
+  const me = state.users.find(u => u.id === state.user.id);
+  if(me) me.avatar_url = url;
+  else state.users.push({ id: state.user.id, nickname: state.profile.nickname, account: state.profile.account, avatar_url: url, role: state.profile.role });
   renderProfile();
   updateNavUser();
+  renderIMSidebar();
+  if(state.currentRoom) fetchMessages();
   toast('头像已更新', 'ok');
+}
+
+// 统一上传入口：先确认 session，再把 Storage 的真实错误原样抛出来
+async function uploadToAvatars(folderPrefix, file){
+  const { data: { session } } = await sb.auth.getSession();
+  if(!session) throw new Error('登录已失效，请重新登录后再试');
+  const uid = session.user.id;
+  const ext = (file.name.split('.').pop() || 'png').toLowerCase();
+  const path = `${uid}/${folderPrefix}_${Date.now()}.${ext}`;
+  const up = await sb.storage.from('avatars').upload(path, file, {
+    cacheControl: '3600',
+    contentType: file.type || 'image/jpeg',
+    upsert: false
+  });
+  if(up.error){
+    console.error('[storage] 上传被拒 →', up.error.statusCode, up.error.error, up.error.message, '| path =', path);
+    throw new Error('[' + (up.error.statusCode || '?') + '] ' + up.error.message);
+  }
+  return { path: path, url: sb.storage.from('avatars').getPublicUrl(path).data.publicUrl };
 }
 
 async function uploadAvatar(file){
@@ -1888,14 +1914,9 @@ async function uploadAvatar(file){
   if(file.size > 2 * 1024 * 1024) return toast('图片不能超过 2MB', 'err');
   showLoading(true);
   try{
-    const ext = (file.name.split('.').pop() || 'png').toLowerCase();
-    const path = `${state.user.id}/avatar_${Date.now()}.${ext}`;
-    const up = await sb.storage.from('avatars').upload(path, file);
-    if(up.error) throw new Error(up.error.message);
-    const pub = sb.storage.from('avatars').getPublicUrl(path);
-    const url = pub.data.publicUrl;
-    await saveAvatarUrl(url);
-  } catch(e){ toast('上传失败: ' + e.message, 'err'); }
+    const r = await uploadToAvatars('avatar', file);
+    await saveAvatarUrl(r.url);
+  } catch(e){ console.error(e); toast('上传失败: ' + e.message, 'err'); }
   finally{ showLoading(false); }
 }
 
@@ -1951,7 +1972,12 @@ $('#btnSaveNickname').addEventListener('click', async () => {
   try{
     const res = await sb.from('profiles').update({ nickname: v }).eq('id', state.user.id);
     if(res.error) throw new Error(res.error.message);
-    state.profile.nickname = v; updateNavUser(); renderProfile(); toast('昵称已更新', 'ok');
+    state.profile.nickname = v;
+    const me = state.users.find(u => u.id === state.user.id);
+    if(me) me.nickname = v;
+    updateNavUser(); renderProfile(); renderIMSidebar();
+    if(state.currentRoom) fetchMessages();
+    toast('昵称已更新', 'ok');
   } catch(e){ toast(e.message, 'err'); }
   finally{ showLoading(false); }
 });
@@ -2391,12 +2417,9 @@ async function uploadGroupAvatar(file){
   if(file.size > 2 * 1024 * 1024) return toast('图片不能超过 2MB', 'err');
   showLoading(true);
   try{
-    const ext = (file.name.split('.').pop() || 'png').toLowerCase();
-    const path = `group_${room.id}_${Date.now()}.${ext}`;
-    const up = await sb.storage.from('avatars').upload(path, file);
-    if(up.error) throw new Error(up.error.message);
-    const pub = sb.storage.from('avatars').getPublicUrl(path);
-    const url = pub.data.publicUrl;
+    // 群头像也要放进「当前用户 uid」目录，否则 foldername(name)[1] 取不到值，RLS 直接 403
+    const up2 = await uploadToAvatars('group_' + room.id, file);
+    const url = up2.url;
     const res = await sb.from('chat_rooms').update({ avatar_url: url }).eq('id', room.id);
     if(res.error) throw new Error(res.error.message);
     room.avatar_url = url;
@@ -3063,6 +3086,125 @@ function initRealtime(){
 
   // 在线状态
   if(typeof initPresence === 'function') initPresence();
+}
+
+// ===== 全局实时同步：头像/昵称、群资料、任务池 =====
+let dbWatchChannel = null;
+let taskRefreshTimer = null;
+
+function isMyRoom(r){ return !!(r && Array.isArray(r.members) && state.user && r.members.includes(state.user.id)); }
+
+// 只重画当前会话标题（不重新拉消息、不动未读数、不跳滚动条）
+function refreshCurrentRoomHeader(){
+  const room = state.currentRoom;
+  const el = document.getElementById('imHeaderTitle');
+  if(!room || !el) return;
+  const isGroup = room.type === 'group';
+  const role = getMyRoleInRoom(room);
+  const canEdit = isGroup && (role === 'owner' || role === 'admin');
+  if(isGroup){
+    const av = room.avatar_url
+      ? `<img class="group-avatar" style="width:32px;height:32px" src="${esc(room.avatar_url)}" />`
+      : `<div class="group-avatar" style="width:32px;height:32px;font-size:14px">${esc((room.name||'群').slice(0,1))}</div>`;
+    el.innerHTML = `<span style="display:flex;align-items:center;gap:10px">${av}<span>${esc(room.name)}</span>` +
+      (role==='owner' ? ' <span class="member-role owner">群主</span>' : '') +
+      (role==='admin' ? ' <span class="member-role admin">管理员</span>' : '') +
+      (canEdit ? `<button class="btn sm ghost" style="padding:2px 8px;font-size:11px" onclick="openGroupEditModal()">编辑</button>` : '') +
+      `</span>`;
+  } else {
+    const otherId = (room.members || []).find(id => id !== state.user.id);
+    const u = state.users.find(x => x.id === otherId);
+    const name = u ? (u.nickname || u.account) : (room.name || '对方');
+    const on = (typeof isUserOnline === 'function') && isUserOnline(otherId);
+    el.innerHTML = `${esc(name)} <span style="font-size:11px;color:${on?'#10b981':'var(--muted)'};font-weight:normal;margin-left:6px">${on?'● 在线':'○ 离线'}</span>`;
+  }
+}
+
+function dropCurrentRoom(){
+  state.currentRoom = null;
+  const el = document.getElementById('imHeaderTitle'); if(el) el.textContent = '请选择联系人';
+  const box = document.getElementById('imMessages'); if(box) box.innerHTML = '<div style="margin:auto;color:var(--muted)">会话已不存在</div>';
+  const ia = document.getElementById('imInputArea'); if(ia) ia.hidden = true;
+}
+
+// 别人改了头像/昵称 → 侧栏、会话标题、消息流、成员列表一起跟着变
+function onProfileRealtime(row){
+  const i = state.users.findIndex(u => u.id === row.id);
+  if(i >= 0) state.users[i] = Object.assign({}, state.users[i], row);
+  else state.users.push(row);
+  if(row.id === state.user.id) return;   // 自己由本页操作负责，避免覆盖输入框
+  updateNavUser();
+  renderIMSidebar();
+  refreshCurrentRoomHeader();
+  if(state.currentRoom) fetchMessages();
+}
+
+// 群资料 / 群成员 / 新群 / 解散
+function onRoomRealtime(p){
+  if(p.eventType === 'DELETE'){
+    const id = p.old && p.old.id;
+    if(!id) return;
+    const had = state.chatRooms.some(r => r.id === id);
+    state.chatRooms = state.chatRooms.filter(r => r.id !== id);
+    if(had){
+      if(state.currentRoom && state.currentRoom.id === id) dropCurrentRoom();
+      renderIMSidebar();
+    }
+    return;
+  }
+  const row = p.new;
+  if(!row) return;
+  const existed = state.chatRooms.some(r => r.id === row.id);
+
+  if(!isMyRoom(row)){
+    if(existed){
+      state.chatRooms = state.chatRooms.filter(r => r.id !== row.id);
+      if(state.currentRoom && state.currentRoom.id === row.id) dropCurrentRoom();
+      renderIMSidebar();
+      toast('你已被移出该群聊', 'err');
+    }
+    return;
+  }
+
+  if(existed) state.chatRooms = state.chatRooms.map(r => r.id === row.id ? Object.assign({}, r, row) : r);
+  else state.chatRooms.push(row);
+
+  if(state.currentRoom && state.currentRoom.id === row.id){
+    state.currentRoom = state.chatRooms.find(r => r.id === row.id);
+    refreshCurrentRoomHeader();
+  }
+  renderIMSidebar();
+  if(!existed) toast('你加入了新群聊：' + (row.name || ''), 'ok');
+}
+
+// 任务池变化 → 任务大厅自动刷新
+function onTaskRealtime(){
+  clearTimeout(taskRefreshTimer);
+  taskRefreshTimer = setTimeout(async () => {
+    try{
+      if(document.getElementById('poolList')){
+        await loadPool();
+        if(typeof renderPool === 'function') renderPool();
+      }
+    }catch(e){ console.warn('[realtime] 任务池刷新失败', e); }
+  }, 600);
+}
+
+function initDbWatch(){
+  if(dbWatchChannel){ try{ sb.removeChannel(dbWatchChannel); }catch(e){} }
+  dbWatchChannel = sb.channel('db-watch')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, p => {
+      if(p.eventType === 'DELETE' || !p.new) return;
+      onProfileRealtime(p.new);
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_rooms' }, p => onRoomRealtime(p))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'published_tasks' }, () => onTaskRealtime())
+    .subscribe(status => {
+      console.log('[realtime] db-watch →', status);
+      if(status === 'CHANNEL_ERROR' || status === 'TIMED_OUT'){
+        console.warn('[realtime] 订阅失败：确认 profiles / chat_rooms / published_tasks 已加入 supabase_realtime 发布');
+      }
+    });
 }
 $('#btnSendMsg').addEventListener('click', sendMsg);
 $('#imInput').addEventListener('keydown', e => {
