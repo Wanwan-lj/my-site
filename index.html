@@ -3,8 +3,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>开发者 · 任务平台</title>
-<meta name="app-version" content="2026-12-22-07">
-<meta name="app-changelog" content="新增功能头像修改">
+<meta name="app-version" content="2026-12-22-08">
+<meta name="app-changelog" content="新增外观中心：多主题换肤 / 四种转场 / 字号缩放 / 动态背景">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
 <style>
@@ -5539,6 +5539,568 @@ window.afterLogin = async function(){
 window.playLoginTransition = function(){};
 
 console.log('[v7] 终极平滑登录转场已就位');
+})();
+</script>
+<script>
+/* ==================== v8：外观中心（主题 / 转场 / 字号 / 动态背景） ==================== */
+(function(){
+'use strict';
+if(window.__NX_UI__) return;
+window.__NX_UI__ = true;
+
+/* ---------------- 主题预设 ---------------- */
+const PRESETS = {
+  indigo : { name:'极夜蓝', primary:'#6366f1', soft:'#818cf8', softLight:'#4f46e5', acc:'99,102,241',  acc2:'139,92,246', acc3:'56,189,248',  bg:'#030712', panel:'#111827', panel2:'#0b1220' },
+  violet : { name:'星云紫', primary:'#a855f7', soft:'#d8b4fe', softLight:'#7e22ce', acc:'168,85,247',  acc2:'99,102,241', acc3:'236,72,153',  bg:'#08040f', panel:'#150e24', panel2:'#0c0817' },
+  cyan   : { name:'赛博青', primary:'#22d3ee', soft:'#a5f3fc', softLight:'#0e7490', acc:'34,211,238',  acc2:'59,130,246', acc3:'16,185,129',  bg:'#02090e', panel:'#07161d', panel2:'#040f15' },
+  amber  : { name:'熔金橙', primary:'#f59e0b', soft:'#fcd34d', softLight:'#b45309', acc:'245,158,11',  acc2:'239,68,68',  acc3:'251,191,36',  bg:'#0b0703', panel:'#1a1206', panel2:'#110c04' },
+  emerald: { name:'森野绿', primary:'#10b981', soft:'#6ee7b7', softLight:'#047857', acc:'16,185,129',  acc2:'34,211,238', acc3:'132,204,22',  bg:'#020b08', panel:'#061814', panel2:'#04100d' },
+  rose   : { name:'玫瑰红', primary:'#f43f5e', soft:'#fb7185', softLight:'#be123c', acc:'244,63,94',   acc2:'168,85,247', acc3:'251,146,60',  bg:'#0c0308', panel:'#1a0a12', panel2:'#12060d' }
+};
+const KEY = { theme:'nx_theme', nav:'nx_nav', font:'nx_font', amb:'nx_amb' };
+const state = {
+  theme: (localStorage.getItem(KEY.theme) in PRESETS) ? localStorage.getItem(KEY.theme) : 'indigo',
+  nav  : localStorage.getItem(KEY.nav) || 'slide',
+  font : Math.min(118, Math.max(88, parseInt(localStorage.getItem(KEY.font) || '100', 10) || 100)),
+  amb  : localStorage.getItem(KEY.amb) !== '0'
+};
+
+/* ---------------- 把原样式里的硬编码主色换成变量，实现整站换肤 ---------------- */
+function hexRgb(hex){
+  const h = hex.replace('#','');
+  return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)];
+}
+function tint(hex, a){ const [r,g,b] = hexRgb(hex); return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')'; }
+
+function recolorStyle(st){
+  if(!st || st.dataset.nxDone === '1') return;
+  let css = st.textContent || '';
+  if(!/(99,\s*102,\s*241|#6366f1|#818cf8|#8b5cf6|#22d3ee)/i.test(css)){ st.dataset.nxDone = '1'; return; }
+  css = css
+    .replace(/--primary\s*:\s*#6366f1/gi, '--primary:__NX_P__')
+    .replace(/--primary-soft\s*:\s*#818cf8/gi, '--primary-soft:__NX_S__')
+    .replace(/rgba\(\s*99\s*,\s*102\s*,\s*241\s*,/g,  'rgba(var(--nx-acc),')
+    .replace(/rgba\(\s*139\s*,\s*92\s*,\s*246\s*,/g,  'rgba(var(--nx-acc2),')
+    .replace(/rgba\(\s*56\s*,\s*189\s*,\s*248\s*,/g,  'rgba(var(--nx-acc3),')
+    .replace(/#6366f1/gi, 'var(--primary)')
+    .replace(/#818cf8/gi, 'var(--primary-soft)')
+    .replace(/#8b5cf6/gi, 'var(--primary-soft)')
+    .replace(/#22d3ee/gi, 'var(--primary-soft)')
+    .replace(/#a78bfa/gi, 'var(--primary-soft)')
+    .replace(/__NX_P__/g, '#6366f1')
+    .replace(/__NX_S__/g, '#818cf8');
+  st.textContent = css;
+  st.dataset.nxDone = '1';
+}
+function recolorAll(){
+  document.querySelectorAll('style').forEach(st => { if(st.dataset.nx !== '1') recolorStyle(st); });
+}
+
+/* ---------------- 应用主题 ---------------- */
+function isLight(){ return document.body.classList.contains('light'); }
+
+function applyTheme(){
+  const p = PRESETS[state.theme] || PRESETS.indigo;
+  const r = document.documentElement;
+  r.setAttribute('data-nx-theme', state.theme);
+  r.style.setProperty('--nx-acc', p.acc);
+  r.style.setProperty('--nx-acc2', p.acc2);
+  r.style.setProperty('--nx-acc3', p.acc3);
+  r.style.setProperty('--primary', p.primary);
+  r.style.setProperty('--primary-soft', isLight() ? p.softLight : p.soft);
+
+  if(isLight()){
+    r.style.removeProperty('--bg');
+    r.style.removeProperty('--panel');
+    r.style.removeProperty('--panel-2');
+    r.style.removeProperty('--card-bg');
+    r.style.removeProperty('--modal-bg');
+  } else {
+    r.style.setProperty('--bg', p.bg);
+    r.style.setProperty('--panel', p.panel);
+    r.style.setProperty('--panel-2', p.panel2);
+    r.style.setProperty('--card-bg', 'linear-gradient(180deg,' + tint(p.panel,.92) + ',' + tint(p.panel2,.92) + ')');
+    r.style.setProperty('--modal-bg', 'linear-gradient(180deg,' + p.panel + ',' + p.panel2 + ')');
+  }
+  try { localStorage.setItem(KEY.theme, state.theme); } catch(e){}
+  const tt = document.getElementById('themeToggle');
+  if(tt) tt.textContent = isLight() ? '🌙' : '☀️';
+  syncPanel();
+}
+
+function setMode(mode){
+  const light = mode === 'light';
+  document.body.classList.toggle('light', light);
+  try { localStorage.setItem('nexus_theme', light ? 'light' : 'dark'); } catch(e){}
+  applyTheme();
+}
+
+/* ---------------- 字号 ---------------- */
+function applyFont(){
+  document.documentElement.style.zoom = (state.font / 100);
+  try { localStorage.setItem(KEY.font, String(state.font)); } catch(e){}
+  const v = document.getElementById('nxFontVal'); if(v) v.textContent = state.font + '%';
+  const s = document.getElementById('nxFont'); if(s) s.value = state.font;
+  document.querySelectorAll('#nxFontChips [data-f]').forEach(b => {
+    b.classList.toggle('on', parseInt(b.dataset.f,10) === state.font);
+  });
+  clearTimeout(applyFont._t);
+  applyFont._t = setTimeout(() => { try { window.dispatchEvent(new Event('resize')); } catch(e){} }, 80);
+}
+
+/* ---------------- 转场 ---------------- */
+function applyNav(){
+  document.body.setAttribute('data-nx-nav', state.nav);
+  try { localStorage.setItem(KEY.nav, state.nav); } catch(e){}
+  document.querySelectorAll('#nxNav [data-nav]').forEach(b => {
+    b.classList.toggle('on', b.dataset.nav === state.nav);
+  });
+}
+
+/* ---------------- 动态背景 ---------------- */
+function applyAmb(){
+  document.body.classList.toggle('nx-amb-off', !state.amb);
+  try { localStorage.setItem(KEY.amb, state.amb ? '1' : '0'); } catch(e){}
+  const b = document.getElementById('nxAmbBtn'); if(b) b.classList.toggle('on', state.amb);
+}
+
+/* ---------------- 样式 ---------------- */
+const CSS = `
+/* —— 导航滑动胶囊 —— */
+.nav-links{position:relative}
+.nx-glider{position:absolute;left:0;top:0;height:34px;width:0;border-radius:10px;opacity:0;pointer-events:none;
+  background:linear-gradient(135deg,rgba(var(--nx-acc),.95),rgba(var(--nx-acc2),.95));
+  box-shadow:0 6px 18px -6px rgba(var(--nx-acc),.9),0 0 0 1px rgba(255,255,255,.12) inset;
+  transition:transform .42s cubic-bezier(.22,1.2,.36,1),width .34s cubic-bezier(.22,1.2,.36,1),opacity .3s;z-index:0}
+.nx-glider.on{opacity:1}
+.nav-links .nav-link{position:relative;z-index:1}
+.nav-link.active{background:transparent!important;box-shadow:none!important;color:#fff!important}
+body.light .nav-link.active{color:#fff!important}
+.nav-link{transition:color .22s,background .22s,transform .18s}
+.nav-link:active{transform:scale(.95)}
+
+/* —— 顶部扫光进度条 —— */
+#nxSweep{position:fixed;left:0;top:0;height:2px;width:100%;z-index:9998;pointer-events:none;opacity:0;
+  background:linear-gradient(90deg,transparent,rgba(var(--nx-acc),1),rgba(var(--nx-acc2),1),transparent);
+  box-shadow:0 0 14px rgba(var(--nx-acc),.9)}
+#nxSweep.run{animation:nxSweep .75s cubic-bezier(.3,.9,.2,1) forwards}
+@keyframes nxSweep{0%{opacity:0;transform:scaleX(0);transform-origin:0 50%}25%{opacity:1}70%{opacity:1;transform:scaleX(1);transform-origin:0 50%}100%{opacity:0;transform:scaleX(1);transform-origin:100% 50%}}
+
+/* —— 环境光背景 —— */
+#nxAmb{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;transition:opacity .5s}
+body.nx-amb-off #nxAmb{opacity:0}
+.nx-blob{position:absolute;border-radius:50%;filter:blur(90px);opacity:.3;will-change:transform;mix-blend-mode:screen}
+body.light .nx-blob{mix-blend-mode:multiply;opacity:.1}
+.nx-b1{width:46vw;height:46vw;left:-12vw;top:-14vw;background:radial-gradient(circle,rgba(var(--nx-acc),.55),transparent 68%);animation:nxDrift1 26s ease-in-out infinite}
+.nx-b2{width:40vw;height:40vw;right:-10vw;top:6vh;background:radial-gradient(circle,rgba(var(--nx-acc2),.45),transparent 68%);animation:nxDrift2 32s ease-in-out infinite}
+.nx-b3{width:44vw;height:44vw;left:22vw;bottom:-26vh;background:radial-gradient(circle,rgba(var(--nx-acc3),.26),transparent 68%);animation:nxDrift3 38s ease-in-out infinite}
+@keyframes nxDrift1{0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(6vw,4vh,0) scale(1.12)}}
+@keyframes nxDrift2{0%,100%{transform:translate3d(0,0,0) scale(1.05)}50%{transform:translate3d(-5vw,7vh,0) scale(.94)}}
+@keyframes nxDrift3{0%,100%{transform:translate3d(0,0,0) scale(.96)}50%{transform:translate3d(4vw,-6vh,0) scale(1.1)}}
+.nx-grid{position:absolute;inset:0;opacity:.2;
+  background-image:linear-gradient(rgba(var(--nx-acc),.09) 1px,transparent 1px),linear-gradient(90deg,rgba(var(--nx-acc),.09) 1px,transparent 1px);
+  background-size:52px 52px;
+  -webkit-mask-image:radial-gradient(ellipse 80% 60% at 50% 0%,#000 10%,transparent 78%);
+  mask-image:radial-gradient(ellipse 80% 60% at 50% 0%,#000 10%,transparent 78%)}
+body.light .nx-grid{opacity:.16}
+.nx-spot{position:absolute;left:0;top:0;width:520px;height:520px;margin:-260px 0 0 -260px;border-radius:50%;opacity:0;transition:opacity .6s;
+  background:radial-gradient(circle,rgba(var(--nx-acc),.16),transparent 66%);will-change:transform}
+body.nx-spot-on .nx-spot{opacity:1}
+
+/* —— 卡片 / 按钮质感 —— */
+.card{transition:transform .34s cubic-bezier(.16,1,.3,1),box-shadow .34s,border-color .34s,background .3s}
+.card:hover{transform:translateY(-3px);border-color:rgba(var(--nx-acc),.38);box-shadow:0 22px 44px -26px rgba(var(--nx-acc),.85)}
+.btn{position:relative;overflow:hidden}
+.btn::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(115deg,transparent 32%,rgba(255,255,255,.38) 50%,transparent 68%);
+  transform:translateX(-130%);transition:transform .75s cubic-bezier(.4,0,.2,1)}
+.btn:hover::after{transform:translateX(130%)}
+.icon-action{transition:transform .25s,background .25s,color .25s}
+.icon-action:hover{transform:translateY(-2px) scale(1.06);color:var(--primary-soft)}
+
+/* —— 页面转场（按模式） —— */
+.view{animation:none!important}
+.view.v-enter{animation:nxSlideIn .55s cubic-bezier(.16,1,.3,1) both!important}
+body[data-nx-nav="slide"] .view.v-enter{animation:nxSlideIn .55s cubic-bezier(.16,1,.3,1) both!important}
+body[data-nx-nav="fade"] .view.v-enter{animation:nxFadeIn .5s ease both!important}
+body[data-nx-nav="flip"] .view.v-enter{animation:nxFlipIn .62s cubic-bezier(.16,1,.3,1) both!important}
+body[data-nx-nav="none"] .view.v-enter{animation:none!important}
+@keyframes nxSlideIn{0%{opacity:0;transform:translate3d(var(--dir,46px),0,0) scale(.975);filter:blur(12px)}100%{opacity:1;transform:none;filter:none}}
+@keyframes nxFadeIn{0%{opacity:0;transform:scale(.992)}100%{opacity:1;transform:none}}
+@keyframes nxFlipIn{0%{opacity:0;transform:perspective(1400px) rotateY(calc(var(--dir,1) * 9deg)) translateZ(-60px);filter:blur(8px)}100%{opacity:1;transform:none;filter:none}}
+.view.v-enter > *{animation:nxRise .6s cubic-bezier(.16,1,.3,1) both}
+.view.v-enter > *:nth-child(1){animation-delay:.02s}
+.view.v-enter > *:nth-child(2){animation-delay:.07s}
+.view.v-enter > *:nth-child(3){animation-delay:.12s}
+.view.v-enter > *:nth-child(4){animation-delay:.17s}
+.view.v-enter > *:nth-child(n+5){animation-delay:.2s}
+@keyframes nxRise{0%{opacity:0;transform:translateY(14px)}100%{opacity:1;transform:none}}
+body[data-nx-nav="none"] .view.v-enter > *{animation:none!important}
+
+/* —— 外观中心 —— */
+.nx-fab{position:fixed;left:26px;bottom:26px;z-index:520;width:52px;height:52px;border-radius:16px;border:1px solid rgba(255,255,255,.18);
+  background:linear-gradient(135deg,rgba(var(--nx-acc),.95),rgba(var(--nx-acc2),.95));color:#fff;font-size:21px;line-height:1;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  box-shadow:0 14px 34px -12px rgba(var(--nx-acc),.95);transition:transform .35s cubic-bezier(.3,1.4,.5,1),box-shadow .3s}
+.nx-fab:hover{transform:translateY(-4px) rotate(-8deg) scale(1.06);box-shadow:0 20px 44px -12px rgba(var(--nx-acc),1)}
+.nx-fab::before{content:'';position:absolute;inset:-6px;border-radius:22px;z-index:-1;opacity:.55;filter:blur(14px);
+  background:conic-gradient(from 0deg,rgba(var(--nx-acc),.9),rgba(var(--nx-acc2),.9),rgba(var(--nx-acc3),.9),rgba(var(--nx-acc),.9));
+  animation:nxSpin 7s linear infinite}
+@keyframes nxSpin{to{transform:rotate(1turn)}}
+
+.nx-panel{position:fixed;left:22px;bottom:92px;z-index:521;width:330px;max-height:calc(100vh - 130px);overflow-y:auto;
+  padding:16px 16px 14px;border-radius:20px;background:var(--modal-bg);border:1px solid rgba(var(--nx-acc),.28);
+  box-shadow:0 34px 90px -34px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.05) inset;
+  backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
+  opacity:0;transform:translateY(14px) scale(.96);transform-origin:bottom left;pointer-events:none;
+  transition:opacity .26s ease,transform .34s cubic-bezier(.16,1,.3,1)}
+.nx-panel.show{opacity:1;transform:none;pointer-events:auto}
+.nx-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.nx-title{font-size:14px;font-weight:800;letter-spacing:.5px;display:flex;align-items:center;gap:7px}
+.nx-title i{font-style:normal;width:22px;height:22px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:12px;
+  background:linear-gradient(135deg,rgba(var(--nx-acc),.9),rgba(var(--nx-acc2),.9));color:#fff}
+.nx-close{width:26px;height:26px;border-radius:8px;border:1px solid var(--line-soft);background:transparent;color:var(--muted);cursor:pointer;font-size:15px;line-height:1;transition:.2s}
+.nx-close:hover{color:var(--text);background:var(--input-bg)}
+.nx-sec{margin-bottom:15px}
+.nx-sec-t{font-size:11.5px;font-weight:700;color:var(--muted);letter-spacing:1.2px;text-transform:uppercase;margin-bottom:9px;display:flex;justify-content:space-between;align-items:center}
+.nx-sec-t b{color:var(--primary-soft);font-size:12px;letter-spacing:0}
+.nx-swatches{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.nx-sw{display:flex;align-items:center;gap:7px;padding:7px 8px;border-radius:11px;border:1px solid var(--line-soft);background:var(--input-bg);cursor:pointer;transition:.22s;color:var(--text);font-size:11.5px;font-weight:600}
+.nx-sw:hover{transform:translateY(-1px);border-color:rgba(var(--nx-acc),.4)}
+.nx-sw.on{border-color:rgba(var(--nx-acc),.85);background:rgba(var(--nx-acc),.14);box-shadow:0 0 0 1px rgba(var(--nx-acc),.35) inset}
+.nx-dot{width:16px;height:16px;border-radius:50%;flex:none;box-shadow:0 0 10px -1px currentColor}
+.nx-sw.on .nx-dot{outline:2px solid rgba(255,255,255,.85);outline-offset:1px}
+.nx-seg{display:grid;gap:6px;grid-template-columns:repeat(2,1fr)}
+.nx-seg.nx-seg-4{grid-template-columns:repeat(4,1fr)}
+.nx-seg button{padding:8px 4px;border-radius:10px;border:1px solid var(--line-soft);background:var(--input-bg);color:var(--muted);
+  font-size:12px;font-weight:600;cursor:pointer;transition:.22s;white-space:nowrap}
+.nx-seg button:hover{color:var(--text);border-color:rgba(var(--nx-acc),.35)}
+.nx-seg button.on{color:#fff;border-color:transparent;background:linear-gradient(135deg,rgba(var(--nx-acc),.95),rgba(var(--nx-acc2),.95));box-shadow:0 8px 20px -10px rgba(var(--nx-acc),1)}
+.nx-chips{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.nx-chips button{padding:6px 0;border-radius:9px;border:1px solid var(--line-soft);background:var(--input-bg);color:var(--muted);font-size:11.5px;font-weight:600;cursor:pointer;transition:.2s}
+.nx-chips button.on{color:var(--primary-soft);border-color:rgba(var(--nx-acc),.6);background:rgba(var(--nx-acc),.14)}
+.nx-range{width:100%;-webkit-appearance:none;appearance:none;height:5px;border-radius:99px;outline:none;
+  background:linear-gradient(90deg,rgba(var(--nx-acc),.95),rgba(var(--nx-acc2),.95))}
+.nx-range::-webkit-slider-thumb{-webkit-appearance:none;width:17px;height:17px;border-radius:50%;background:#fff;cursor:pointer;
+  box-shadow:0 0 0 4px rgba(var(--nx-acc),.35),0 3px 10px rgba(0,0,0,.5);transition:.2s}
+.nx-range::-webkit-slider-thumb:hover{transform:scale(1.12)}
+.nx-range::-moz-range-thumb{width:16px;height:16px;border:none;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(var(--nx-acc),.35)}
+.nx-row{display:flex;align-items:center;justify-content:space-between}
+.nx-switch{width:44px;height:25px;border-radius:99px;border:none;background:rgba(120,130,150,.35);position:relative;cursor:pointer;transition:.25s;flex:none}
+.nx-switch::after{content:'';position:absolute;top:3px;left:3px;width:19px;height:19px;border-radius:50%;background:#fff;transition:left .26s cubic-bezier(.3,1.4,.5,1);box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.nx-switch.on{background:linear-gradient(135deg,rgba(var(--nx-acc),1),rgba(var(--nx-acc2),1))}
+.nx-switch.on::after{left:22px}
+.nx-foot{padding-top:12px;border-top:1px dashed var(--line-soft);display:flex;justify-content:space-between;align-items:center;gap:10px}
+.nx-reset{flex:1;padding:9px;border-radius:10px;border:1px solid var(--line-soft);background:transparent;color:var(--muted);font-size:12px;font-weight:600;cursor:pointer;transition:.22s}
+.nx-reset:hover{color:var(--danger);border-color:rgba(239,68,68,.5);background:rgba(239,68,68,.08)}
+.nx-tip{font-size:10.5px;color:var(--muted);opacity:.75;line-height:1.5}
+@media(max-width:560px){
+  .nx-panel{left:12px;right:12px;width:auto;bottom:86px}
+  .nx-fab{left:16px;bottom:16px;width:48px;height:48px}
+}
+/* 设置页里的外观卡 */
+.nx-set-card .nx-swatches{grid-template-columns:repeat(6,1fr)}
+.nx-set-card .nx-sw{justify-content:center;padding:7px 0}
+.nx-set-card .nx-sw span:not(.nx-dot){display:none}
+`;
+const styleEl = document.createElement('style');
+styleEl.dataset.nx = '1';
+styleEl.textContent = CSS;
+document.head.appendChild(styleEl);
+
+/* ---------------- 背景层 ---------------- */
+function buildAmb(){
+  if(document.getElementById('nxAmb')) return;
+  const amb = document.createElement('div');
+  amb.id = 'nxAmb';
+  amb.innerHTML = '<div class="nx-blob nx-b1"></div><div class="nx-blob nx-b2"></div><div class="nx-blob nx-b3"></div><div class="nx-grid"></div><div class="nx-spot"></div>';
+  document.body.insertBefore(amb, document.body.firstChild);
+
+  const spot = amb.querySelector('.nx-spot');
+  let tx = -999, ty = -999, cx = -999, cy = -999, raf = null;
+  window.addEventListener('pointermove', e => {
+    tx = e.clientX; ty = e.clientY;
+    document.body.classList.add('nx-spot-on');
+    if(!raf) raf = requestAnimationFrame(loop);
+  }, { passive:true });
+  document.addEventListener('pointerleave', () => document.body.classList.remove('nx-spot-on'));
+  function loop(){
+    cx += (tx - cx) * .1; cy += (ty - cy) * .1;
+    spot.style.transform = 'translate3d(' + cx + 'px,' + cy + 'px,0)';
+    if(Math.abs(tx - cx) > .5 || Math.abs(ty - cy) > .5){ raf = requestAnimationFrame(loop); }
+    else raf = null;
+  }
+}
+
+/* ---------------- 顶部扫光 ---------------- */
+function sweep(){
+  let el = document.getElementById('nxSweep');
+  if(!el){
+    el = document.createElement('div'); el.id = 'nxSweep';
+    document.body.appendChild(el);
+  }
+  el.classList.remove('run');
+  void el.offsetWidth;
+  el.classList.add('run');
+}
+
+/* ---------------- 导航胶囊跟随 ---------------- */
+function initGlider(){
+  const links = document.querySelector('.nav-links');
+  if(!links) return;
+  let g = links.querySelector('.nx-glider');
+  if(!g){ g = document.createElement('span'); g.className = 'nx-glider'; links.appendChild(g); }
+  let last = '';
+  setInterval(() => {
+    const active = links.querySelector('.nav-link.active');
+    if(!active || active.hidden || !active.offsetWidth){ g.classList.remove('on'); last = ''; return; }
+    const key = active.offsetLeft + ':' + active.offsetTop + ':' + active.offsetWidth + ':' + active.offsetHeight;
+    if(key === last) return;
+    last = key;
+    g.style.width = active.offsetWidth + 'px';
+    g.style.height = active.offsetHeight + 'px';
+    g.style.transform = 'translate3d(' + active.offsetLeft + 'px,' + active.offsetTop + 'px,0)';
+    g.classList.add('on');
+  }, 180);
+}
+
+/* ---------------- 视图切换监测：扫光 + 回顶 ---------------- */
+function initViewWatch(){
+  const views = document.querySelectorAll('.view');
+  const ORDER = ['workbench','calendar','holidays','passgen','messages','profile','settings','admin','password'];
+  let lastIdx = 0;
+  views.forEach(v => {
+    let wasHidden = v.hidden;
+    new MutationObserver(() => {
+      const nowHidden = v.hidden;
+      if(wasHidden && !nowHidden){
+        sweep();
+        try { window.scrollTo({ top:0, behavior:'instant' }); } catch(e){ window.scrollTo(0,0); }
+        const idx = ORDER.indexOf(v.id.replace('view-',''));
+        if(!v.classList.contains('v-enter')){
+          v.style.setProperty('--dir', idx >= 0 && idx < lastIdx ? '-46px' : '46px');
+          v.classList.add('v-enter');
+          setTimeout(() => v.classList.remove('v-enter'), 620);
+        }
+        lastIdx = idx >= 0 ? idx : lastIdx;
+      }
+      wasHidden = nowHidden;
+    }).observe(v, { attributes:true, attributeFilter:['hidden'] });
+  });
+}
+
+/* ---------------- 面板 ---------------- */
+function buildPanel(){
+  if(document.getElementById('nxPanel')) return;
+  const pre = PRESETS[state.theme];
+  const fab = document.createElement('button');
+  fab.className = 'nx-fab';
+  fab.id = 'nxFab';
+  fab.title = '外观中心';
+  fab.innerHTML = '✨';
+  document.body.appendChild(fab);
+
+  /* 未登录时隐藏入口 */
+  const appScr = document.getElementById('appScreen');
+  if(appScr){
+    const syncFab = () => {
+      const show = !appScr.hidden;
+      fab.style.display = show ? '' : 'none';
+      if(!show) closePanel();
+    };
+    new MutationObserver(syncFab).observe(appScr, { attributes:true, attributeFilter:['hidden'] });
+    syncFab();
+  }
+
+  const panel = document.createElement('div');
+  panel.className = 'nx-panel';
+  panel.id = 'nxPanel';
+  const swatches = Object.keys(PRESETS).map(k => {
+    const p = PRESETS[k];
+    return '<button class="nx-sw" data-t="' + k + '"><span class="nx-dot" style="background:linear-gradient(135deg,' + p.primary + ',' + p.soft + ');color:' + p.primary + ';box-shadow:0 0 10px -1px ' + p.primary + '"></span><span>' + p.name + '</span></button>';
+  }).join('');
+
+  panel.innerHTML = `
+    <div class="nx-head">
+      <div class="nx-title"><i>✨</i>外观中心</div>
+      <button class="nx-close" id="nxClose">×</button>
+    </div>
+    <div class="nx-sec">
+      <div class="nx-sec-t">主题色</div>
+      <div class="nx-swatches" id="nxSwatches">${swatches}</div>
+    </div>
+    <div class="nx-sec">
+      <div class="nx-sec-t">明暗模式</div>
+      <div class="nx-seg" id="nxMode">
+        <button data-mode="dark">🌙 暗色</button>
+        <button data-mode="light">☀️ 亮色</button>
+      </div>
+    </div>
+    <div class="nx-sec">
+      <div class="nx-sec-t">转场方式</div>
+      <div class="nx-seg nx-seg-4" id="nxNav">
+        <button data-nav="slide">滑动</button>
+        <button data-nav="fade">淡入</button>
+        <button data-nav="flip">翻页</button>
+        <button data-nav="none">瞬切</button>
+      </div>
+    </div>
+    <div class="nx-sec">
+      <div class="nx-sec-t">文字大小 <b id="nxFontVal">100%</b></div>
+      <input type="range" class="nx-range" id="nxFont" min="88" max="118" step="2" value="${state.font}">
+      <div class="nx-chips" id="nxFontChips">
+        <button data-f="90">小</button><button data-f="100">标准</button><button data-f="108">大</button><button data-f="116">特大</button>
+      </div>
+    </div>
+    <div class="nx-sec nx-row">
+      <div class="nx-sec-t" style="margin:0">动态背景</div>
+      <button class="nx-switch" id="nxAmbBtn"></button>
+    </div>
+    <div class="nx-foot">
+      <button class="nx-reset" id="nxReset">恢复默认外观</button>
+      <span class="nx-tip">Ctrl + / - 调字号</span>
+    </div>`;
+  document.body.appendChild(panel);
+
+  /* 交互 */
+  panel.addEventListener('click', e => {
+    const sw = e.target.closest('[data-t]');
+    if(sw){ state.theme = sw.dataset.t; applyTheme(); return; }
+    const md = e.target.closest('[data-mode]');
+    if(md){ setMode(md.dataset.mode); return; }
+    const nv = e.target.closest('[data-nav]');
+    if(nv){ state.nav = nv.dataset.nav; applyNav(); sweep(); return; }
+    const ft = e.target.closest('[data-f]');
+    if(ft){ state.font = parseInt(ft.dataset.f,10); applyFont(); return; }
+  });
+  panel.querySelector('#nxClose').addEventListener('click', closePanel);
+  panel.querySelector('#nxReset').addEventListener('click', () => {
+    state.theme = 'indigo'; state.nav = 'slide'; state.font = 100; state.amb = true;
+    setMode('dark'); applyNav(); applyFont(); applyAmb(); sweep();
+    if(typeof toast === 'function') toast('外观已恢复默认', 'ok');
+  });
+  panel.querySelector('#nxFont').addEventListener('input', e => {
+    state.font = parseInt(e.target.value,10); applyFont();
+  });
+  panel.querySelector('#nxAmbBtn').addEventListener('click', () => {
+    state.amb = !state.amb; applyAmb();
+  });
+  fab.addEventListener('click', () => panel.classList.contains('show') ? closePanel() : openPanel());
+
+  /* 原顶部 ☀️/🌙 同步 */
+  const tt = document.getElementById('themeToggle');
+  if(tt) tt.addEventListener('click', () => { applyTheme(); setTimeout(sweep, 30); });
+
+  document.addEventListener('click', e => {
+    if(!panel.classList.contains('show')) return;
+    if(e.target.closest('#nxPanel') || e.target.closest('#nxFab')) return;
+    closePanel();
+  });
+  document.addEventListener('keydown', e => {
+    if(e.key === 'Escape') closePanel();
+    const tag = (e.target.tagName || '').toLowerCase();
+    if(tag === 'input' || tag === 'textarea') return;
+    if((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')){ e.preventDefault(); state.font = Math.min(118, state.font + 4); applyFont(); }
+    if((e.ctrlKey || e.metaKey) && e.key === '-'){ e.preventDefault(); state.font = Math.max(88, state.font - 4); applyFont(); }
+    if((e.ctrlKey || e.metaKey) && e.key === '0'){ e.preventDefault(); state.font = 100; applyFont(); }
+  });
+}
+
+function openPanel(){
+  const p = document.getElementById('nxPanel');
+  if(!p) return;
+  syncPanel();
+  p.classList.add('show');
+}
+function closePanel(){
+  const p = document.getElementById('nxPanel');
+  if(p) p.classList.remove('show');
+}
+
+function syncPanel(){
+  const p = document.getElementById('nxPanel');
+  if(!p) return;
+  p.querySelectorAll('#nxSwatches [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === state.theme));
+  p.querySelectorAll('#nxMode [data-mode]').forEach(b => b.classList.toggle('on', (b.dataset.mode === 'light') === isLight()));
+  p.querySelectorAll('#nxNav [data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === state.nav));
+  const v = p.querySelector('#nxFontVal'); if(v) v.textContent = state.font + '%';
+  const s = p.querySelector('#nxFont'); if(s) s.value = state.font;
+  p.querySelectorAll('#nxFontChips [data-f]').forEach(b => b.classList.toggle('on', parseInt(b.dataset.f,10) === state.font));
+  const ab = p.querySelector('#nxAmbBtn'); if(ab) ab.classList.toggle('on', state.amb);
+  /* 设置页的镜像控件 */
+  document.querySelectorAll('#nxSetSwatches [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === state.theme));
+  document.querySelectorAll('#nxSetFont [data-f]').forEach(b => b.classList.toggle('on', parseInt(b.dataset.f,10) === state.font));
+}
+
+/* ---------------- 设置页外观卡 ---------------- */
+function buildSettingsCard(){
+  const view = document.getElementById('view-settings');
+  if(!view || document.getElementById('nxSetCard')) return;
+  const sw = Object.keys(PRESETS).map(k => {
+    const p = PRESETS[k];
+    return '<button class="nx-sw" data-t="' + k + '" title="' + p.name + '"><span class="nx-dot" style="background:linear-gradient(135deg,' + p.primary + ',' + p.soft + ');color:' + p.primary + '"></span><span>' + p.name + '</span></button>';
+  }).join('');
+  const card = document.createElement('div');
+  card.className = 'card nx-set-card';
+  card.id = 'nxSetCard';
+  card.style.cssText = 'max-width:520px;margin:18px auto 0';
+  card.innerHTML = `
+    <div class="card-head"><h3>外观中心</h3></div>
+    <div class="nx-sec">
+      <div class="nx-sec-t">主题色</div>
+      <div class="nx-swatches" id="nxSetSwatches">${sw}</div>
+    </div>
+    <div class="nx-sec">
+      <div class="nx-sec-t">文字大小</div>
+      <div class="nx-chips" id="nxSetFont">
+        <button data-f="90">小</button><button data-f="100">标准</button><button data-f="108">大</button><button data-f="116">特大</button>
+      </div>
+    </div>
+    <div class="nx-row">
+      <span class="nx-tip">更多选项：转场方式、动态背景</span>
+      <button class="btn sm" id="nxOpenFromSet">打开外观中心</button>
+    </div>`;
+  view.appendChild(card);
+
+  card.addEventListener('click', e => {
+    const t = e.target.closest('[data-t]');
+    if(t){ state.theme = t.dataset.t; applyTheme(); return; }
+    const f = e.target.closest('[data-f]');
+    if(f){ state.font = parseInt(f.dataset.f,10); applyFont(); return; }
+    if(e.target.closest('#nxOpenFromSet')){ openPanel(); }
+  });
+}
+
+/* ---------------- 启动 ---------------- */
+function boot(){
+  recolorAll();
+  // 后注入的 style 也一并换肤
+  new MutationObserver(muts => {
+    muts.forEach(m => m.addedNodes.forEach(n => {
+      if(n.nodeName === 'STYLE' && n.dataset.nx !== '1') recolorStyle(n);
+    }));
+  }).observe(document.head, { childList:true });
+
+  // 跟随已存的明暗设置
+  let savedLight = false;
+  try { savedLight = localStorage.getItem('nexus_theme') === 'light'; } catch(e){}
+  document.body.classList.toggle('light', savedLight);
+
+  applyTheme();
+  applyNav();
+  applyFont();
+  buildAmb();
+  applyAmb();
+  buildPanel();
+  buildSettingsCard();
+  initGlider();
+  initViewWatch();
+  syncPanel();
+  console.log('%c NEXUS v8 外观中心 ', 'background:linear-gradient(90deg,#6366f1,#22d3ee);color:#fff;border-radius:4px;padding:2px 6px', '主题 / 转场 / 字号 / 动态背景');
+}
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else boot();
+
 })();
 </script>
 </body>
