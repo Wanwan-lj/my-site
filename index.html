@@ -3,8 +3,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>开发者 · 任务平台</title>
-<meta name="app-version" content="2026-12-22-08">
-<meta name="app-changelog" content="新增外观中心：多主题换肤 / 四种转场 / 字号缩放 / 动态背景">
+<meta name="app-version" content="2026-12-22-13">
+<meta name="app-changelog" content="助手浮窗可拖动并记住位置；放大字号弹窗自动缩放到不遮挡">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
 <style>
@@ -294,7 +294,8 @@ body.light .fc{--fc-page-bg-color:#fff}
 /* 客服聊天样式 */
 .cs-fab{position:fixed;bottom:100px;right:30px;z-index:510;width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 24px rgba(245,158,11,.4);transition:transform .3s;border:none}
 .cs-fab:hover{transform:scale(1.08)}
-.cs-panel{position:fixed;bottom:170px;right:30px;z-index:510;width:360px;height:480px;background:var(--panel);border:1px solid var(--line-soft);border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.5);display:flex;flex-direction:column;opacity:0;pointer-events:none;transform:translateY(20px);transition:all .3s cubic-bezier(.2,.9,.3,1.2);backdrop-filter:blur(20px)}
+body.cs-sheet #csFab{opacity:0!important;pointer-events:none!important;}
+  .cs-panel{position:fixed;bottom:170px;right:30px;z-index:510;width:360px;height:480px;background:var(--panel);border:1px solid var(--line-soft);border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.5);display:flex;flex-direction:column;opacity:0;pointer-events:none;transform:translateY(20px);transition:all .3s cubic-bezier(.2,.9,.3,1.2);backdrop-filter:blur(20px)}
 .cs-panel.show{opacity:1;pointer-events:auto;transform:translateY(0)}
 .cs-header{padding:14px 16px;border-bottom:1px solid var(--line-soft);display:flex;justify-content:space-between;align-items:center;font-weight:bold;color:var(--text);font-size:14px}
 .cs-messages{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
@@ -5635,17 +5636,115 @@ function setMode(mode){
   applyTheme();
 }
 
-/* ---------------- 字号 ---------------- */
-function applyFont(){
-  document.documentElement.style.zoom = (state.font / 100);
-  try { localStorage.setItem(KEY.font, String(state.font)); } catch(e){}
-  const v = document.getElementById('nxFontVal'); if(v) v.textContent = state.font + '%';
-  const s = document.getElementById('nxFont'); if(s) s.value = state.font;
-  document.querySelectorAll('#nxFontChips [data-f]').forEach(b => {
+/* ---------------- 字号 ----------------
+   只放大「文字」，不改布局尺寸：
+   页面整体 zoom / transform 会让 FullCalendar 这类按 getBoundingClientRect 量宽的组件算错列宽，
+   所以这里直接按比例改写样式表与行内样式里的 font-size。 */
+const styleBase = new WeakMap();
+const inlineBase = new WeakMap();
+
+function fmtSize(n){ return String(Math.round(n * 10) / 10); }
+
+function scaleCSSText(css, k){
+  if(k === 1) return css;
+  return css.replace(/font-size\s*:\s*([0-9]*\.?[0-9]+)px/gi,
+    (m, n) => 'font-size:' + fmtSize(parseFloat(n) * k) + 'px');
+}
+
+function registerStyleEl(el){
+  if(!el || styleBase.has(el)) return;
+  styleBase.set(el, el.textContent || '');
+}
+
+function applyFontToStyles(){
+  const k = state.font / 100;
+  document.querySelectorAll('style').forEach(el => {
+    registerStyleEl(el);
+    el.textContent = scaleCSSText(styleBase.get(el), k);
+  });
+}
+
+function scaleInline(node){
+  const k = state.font / 100;
+  if(!node || node.nodeType !== 1) return;
+  const list = [];
+  if(node.matches && node.matches('[style*="font-size"]')) list.push(node);
+  if(node.querySelectorAll) node.querySelectorAll('[style*="font-size"]').forEach(x => list.push(x));
+  const changed = [];
+  list.forEach(el => {
+    const raw = el.style.fontSize;
+    if(!raw || raw.indexOf('px') < 0) return;
+    if(!inlineBase.has(el)) inlineBase.set(el, parseFloat(raw));
+    const base = inlineBase.get(el);
+    if(isNaN(base)) return;
+    const next = (k === 1 ? base : fmtSize(base * k)) + 'px';
+    if(el.style.fontSize !== next) changed.push([el, next]);
+  });
+  changed.forEach(([el, v]) => { el.style.fontSize = v; });
+}
+
+/* 浮窗与设置页的字号控件一起同步，避免只亮一边 */
+function syncFontUI(){
+  document.querySelectorAll('#nxFontChips [data-f], #nxSetFont [data-f]').forEach(b => {
     b.classList.toggle('on', parseInt(b.dataset.f,10) === state.font);
   });
+  ['nxFontVal', 'nxSetFontVal'].forEach(id => {
+    const el = document.getElementById(id);
+    if(el) el.textContent = state.font + '%';
+  });
+  const s = document.getElementById('nxFont');
+  if(s) s.value = state.font;
+}
+
+function applyFont(){
+  try { document.documentElement.style.removeProperty('zoom'); } catch(e){}
+  applyFontToStyles();
+  scaleInline(document.body);
+  try { localStorage.setItem(KEY.font, String(state.font)); } catch(e){}
+  syncFontUI();
   clearTimeout(applyFont._t);
-  applyFont._t = setTimeout(() => { try { window.dispatchEvent(new Event('resize')); } catch(e){} }, 80);
+  applyFont._t = setTimeout(() => {
+    scaleInline(document.body);
+    if(calVisible()) { try { window.dispatchEvent(new Event('resize')); } catch(e){} }
+    refreshCalendar();
+    setTimeout(() => refreshCalendar(true), 240);
+    try { window.dispatchEvent(new CustomEvent('nx:font')); } catch(e){}
+  }, 60);
+}
+
+let calDirty = false;
+function calVisible(){
+  const v = document.getElementById('view-calendar');
+  const el = document.getElementById('calendarContainer');
+  if(!v || !el || v.hidden) return false;
+  return el.getBoundingClientRect().width > 120;
+}
+/* 只在日历可见时重排；隐藏时不测量，改为标记 dirty，回到日历页再补算 */
+function refreshCalendar(force){
+  if(typeof calendarInstance === 'undefined' || !calendarInstance) return;
+  if(!calVisible()){ calDirty = true; return; }
+  const el = document.getElementById('calendarContainer');
+  const need = force || calDirty;
+  try {
+    if(calendarInstance.updateSize) calendarInstance.updateSize();
+    // 之前被在 0 宽容器里量过的话，updateSize 未必能纠正，兜底整体重绘
+    const fc = el.querySelector('.fc');
+    if(fc && fc.getBoundingClientRect().width < el.getBoundingClientRect().width * 0.6){
+      if(calendarInstance.render) calendarInstance.render();
+    }
+  } catch(e){}
+  calDirty = false;
+}
+/* 容器尺寸变化时自愈（窗口缩放、侧栏变化等） */
+function watchCalendarSize(){
+  const el = document.getElementById('calendarContainer');
+  if(!el || typeof ResizeObserver === 'undefined' || el.dataset.nxRO === '1') return;
+  el.dataset.nxRO = '1';
+  let t = null;
+  new ResizeObserver(() => {
+    clearTimeout(t);
+    t = setTimeout(() => { if(calVisible()) refreshCalendar(); }, 160);
+  }).observe(el);
 }
 
 /* ---------------- 转场 ---------------- */
@@ -5876,6 +5975,9 @@ function initViewWatch(){
       if(wasHidden && !nowHidden){
         sweep();
         try { window.scrollTo({ top:0, behavior:'instant' }); } catch(e){ window.scrollTo(0,0); }
+        if(v.id === 'view-calendar'){
+          [80, 240, 520].forEach(ms => setTimeout(() => refreshCalendar(true), ms));
+        }
         const idx = ORDER.indexOf(v.id.replace('view-',''));
         if(!v.classList.contains('v-enter')){
           v.style.setProperty('--dir', idx >= 0 && idx < lastIdx ? '-46px' : '46px');
@@ -5993,7 +6095,8 @@ function buildPanel(){
 
   document.addEventListener('click', e => {
     if(!panel.classList.contains('show')) return;
-    if(e.target.closest('#nxPanel') || e.target.closest('#nxFab')) return;
+    if(e.target.closest('#nxPanel') || e.target.closest('#nxFab') || e.target.closest('#nxOpenFromSet')) return;
+    if(Date.now() - (openPanel._at || 0) < 350) return;   // 刚被程序打开，忽略这次冒泡
     closePanel();
   });
   document.addEventListener('keydown', e => {
@@ -6010,6 +6113,7 @@ function openPanel(){
   const p = document.getElementById('nxPanel');
   if(!p) return;
   syncPanel();
+  openPanel._at = Date.now();
   p.classList.add('show');
 }
 function closePanel(){
@@ -6018,18 +6122,15 @@ function closePanel(){
 }
 
 function syncPanel(){
+  /* 设置页的镜像控件（不依赖浮窗是否已创建） */
+  document.querySelectorAll('#nxSetSwatches [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === state.theme));
   const p = document.getElementById('nxPanel');
   if(!p) return;
   p.querySelectorAll('#nxSwatches [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === state.theme));
   p.querySelectorAll('#nxMode [data-mode]').forEach(b => b.classList.toggle('on', (b.dataset.mode === 'light') === isLight()));
   p.querySelectorAll('#nxNav [data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === state.nav));
-  const v = p.querySelector('#nxFontVal'); if(v) v.textContent = state.font + '%';
-  const s = p.querySelector('#nxFont'); if(s) s.value = state.font;
-  p.querySelectorAll('#nxFontChips [data-f]').forEach(b => b.classList.toggle('on', parseInt(b.dataset.f,10) === state.font));
+  syncFontUI();
   const ab = p.querySelector('#nxAmbBtn'); if(ab) ab.classList.toggle('on', state.amb);
-  /* 设置页的镜像控件 */
-  document.querySelectorAll('#nxSetSwatches [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === state.theme));
-  document.querySelectorAll('#nxSetFont [data-f]').forEach(b => b.classList.toggle('on', parseInt(b.dataset.f,10) === state.font));
 }
 
 /* ---------------- 设置页外观卡 ---------------- */
@@ -6051,14 +6152,14 @@ function buildSettingsCard(){
       <div class="nx-swatches" id="nxSetSwatches">${sw}</div>
     </div>
     <div class="nx-sec">
-      <div class="nx-sec-t">文字大小</div>
+      <div class="nx-sec-t">文字大小 <b id="nxSetFontVal">100%</b></div>
       <div class="nx-chips" id="nxSetFont">
         <button data-f="90">小</button><button data-f="100">标准</button><button data-f="108">大</button><button data-f="116">特大</button>
       </div>
     </div>
     <div class="nx-row">
-      <span class="nx-tip">更多选项：转场方式、动态背景</span>
-      <button class="btn sm" id="nxOpenFromSet">打开外观中心</button>
+      <span class="nx-tip">转场方式、动态背景在浮窗里调</span>
+      <button class="btn sm" id="nxOpenFromSet">打开浮窗设置</button>
     </div>`;
   view.appendChild(card);
 
@@ -6074,12 +6175,21 @@ function buildSettingsCard(){
 /* ---------------- 启动 ---------------- */
 function boot(){
   recolorAll();
-  // 后注入的 style 也一并换肤
+  // 后注入的 style 也一并换肤 + 纳入字号缩放
   new MutationObserver(muts => {
     muts.forEach(m => m.addedNodes.forEach(n => {
-      if(n.nodeName === 'STYLE' && n.dataset.nx !== '1') recolorStyle(n);
+      if(n.nodeName !== 'STYLE') return;
+      if(n.dataset.nx !== '1') recolorStyle(n);
+      registerStyleEl(n);
+      n.textContent = scaleCSSText(styleBase.get(n), state.font / 100);
     }));
   }).observe(document.head, { childList:true });
+
+  // 新渲染出来的行内字号跟随缩放
+  new MutationObserver(muts => {
+    if(state.font === 100) return;
+    muts.forEach(m => m.addedNodes.forEach(n => scaleInline(n)));
+  }).observe(document.body, { childList:true, subtree:true });
 
   // 跟随已存的明暗设置
   let savedLight = false;
@@ -6095,12 +6205,267 @@ function boot(){
   buildSettingsCard();
   initGlider();
   initViewWatch();
+  watchCalendarSize();
   syncPanel();
   console.log('%c NEXUS v8 外观中心 ', 'background:linear-gradient(90deg,#6366f1,#22d3ee);color:#fff;border-radius:4px;padding:2px 6px', '主题 / 转场 / 字号 / 动态背景');
 }
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();
 
+})();
+</script>
+
+<script>
+/* ==================== v9：助手浮窗可拖动 + 面板自适应字号/视口 ==================== */
+(function(){
+'use strict';
+if(window.__NX_CS__) return;
+window.__NX_CS__ = true;
+
+const FAB_KEY = 'nx_cs_fab';
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fontK = () => {
+  const n = parseInt(localStorage.getItem('nx_font') || '100', 10) || 100;
+  return Math.min(1.3, Math.max(0.8, n / 100));
+};
+const $cs = id => document.getElementById(id);
+const panelOn = () => { const p = $cs('csPanel'); return !!(p && p.classList.contains('show')); };
+
+/* ---------- 样式补丁 ---------- */
+const css = `
+.cs-panel{transition:opacity .22s ease, transform .28s cubic-bezier(.2,.9,.3,1.2)!important;max-height:calc(100vh - 24px);overflow:hidden}
+.cs-panel .cs-header,.cs-panel .cs-toolbar,.cs-panel .cs-input-area,.cs-panel .cs-rating{flex:0 0 auto}
+.cs-panel .cs-messages{min-height:0}
+.cs-fab{touch-action:none;cursor:grab}
+.cs-fab:active{cursor:grabbing}
+.cs-panel .cs-header{touch-action:none;cursor:grab}
+.cs-panel.dragging .cs-header{cursor:grabbing}
+`;
+const st = document.createElement('style');
+st.dataset.nx = '1';
+st.textContent = css;
+document.head.appendChild(st);
+
+/* ---------- FAB 拖动 ---------- */
+function placeFab(left, top){
+  const fab = $cs('csFab');
+  if(!fab) return;
+  const w = fab.offsetWidth || 56, h = fab.offsetHeight || 56;
+  left = clamp(left, 8, window.innerWidth - w - 8);
+  top = clamp(top, 8, window.innerHeight - h - 8);
+  fab.style.left = Math.round(left) + 'px';
+  fab.style.top = Math.round(top) + 'px';
+  fab.style.right = 'auto';
+  fab.style.bottom = 'auto';
+  return { left: Math.round(left), top: Math.round(top) };
+}
+
+function initFabDrag(){
+  const fab = $cs('csFab');
+  if(!fab || fab.dataset.nxDrag) return;
+  fab.dataset.nxDrag = '1';
+
+  try {
+    const p = JSON.parse(localStorage.getItem(FAB_KEY) || 'null');
+    if(p && isFinite(p.left) && isFinite(p.top)) placeFab(p.left, p.top);
+  } catch(e){}
+
+  let sx = 0, sy = 0, ox = 0, oy = 0, dragging = false, moved = false;
+
+  fab.addEventListener('pointerdown', e => {
+    if(e.button !== undefined && e.button !== 0) return;
+    const r = fab.getBoundingClientRect();
+    dragging = true; moved = false;
+    sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top;
+    try { fab.setPointerCapture(e.pointerId); } catch(_){}
+  });
+
+  fab.addEventListener('pointermove', e => {
+    if(!dragging) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if(!moved && Math.hypot(dx, dy) < 4) return;
+    moved = true;
+    placeFab(ox + dx, oy + dy);
+    if(panelOn()) schedulePosition();
+    if(e.cancelable) e.preventDefault();
+  });
+
+  const end = () => {
+    if(!dragging) return;
+    dragging = false;
+    fab._nxDragged = moved;
+    if(moved){
+      const r = fab.getBoundingClientRect();
+      try { localStorage.setItem(FAB_KEY, JSON.stringify({ left: r.left, top: r.top })); } catch(_){}
+      setTimeout(() => { fab._nxDragged = false; }, 350);
+    }
+    moved = false;
+  };
+  fab.addEventListener('pointerup', end);
+  fab.addEventListener('pointercancel', end);
+}
+
+/* 拖完松手时浏览器仍会补一个 click，这里拦掉，避免误开关面板 */
+window.addEventListener('click', e => {
+  const fab = e.target && e.target.closest ? e.target.closest('#csFab') : null;
+  if(fab && fab._nxDragged){
+    fab._nxDragged = false;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+  }
+}, true);
+
+/* ---------- 面板定位（替换原 positionCSPanel） ---------- */
+let posTimer = null;
+function schedulePosition(){
+  if(posTimer) return;
+  posTimer = setTimeout(() => { posTimer = null; positionPanel(); }, 16);
+}
+
+function positionPanel(){
+  const panel = $cs('csPanel'), fab = $cs('csFab');
+  if(!panel || !panel.classList.contains('show')) return;
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const m = 12, gap = 12, k = fontK();
+
+  if(vw < 560){
+    panel._manual = false;
+    document.body.classList.add('cs-sheet');
+    panel.style.left = '10px';
+    panel.style.right = '10px';
+    panel.style.top = 'auto';
+    panel.style.bottom = '10px';
+    panel.style.width = 'auto';
+    panel.style.height = Math.round(Math.min(520 * k, vh - 90)) + 'px';
+    return;
+  }
+
+  document.body.classList.remove('cs-sheet');
+  const pr = panel.getBoundingClientRect();
+  if(panel._manual){
+    const w = pr.width || Math.round(360 * k);
+    const h = pr.height || Math.round(480 * k);
+    const left = clamp(parseFloat(panel.style.left) || pr.left, m, vw - w - m);
+    const top = clamp(parseFloat(panel.style.top) || pr.top, m, vh - h - m);
+    panel.style.left = Math.round(left) + 'px';
+    panel.style.top = Math.round(top) + 'px';
+    panel.style.width = Math.round(w) + 'px';
+    panel.style.height = Math.round(h) + 'px';
+    return;
+  }
+
+  const fr = fab ? fab.getBoundingClientRect()
+                 : { left: vw - 86, top: vh - 156, width: 56, height: 56, bottom: vh - 100 };
+  const TOPMIN = 76;                       // 顶部导航 64 + 留白，面板不压住导航栏
+  const pw = Math.round(Math.min(360 * k, vw - 2 * m));
+  const want = Math.round(500 * k);
+  const above = fr.top - gap - TOPMIN;
+  const below = vh - fr.bottom - gap - m;
+
+  let ph, top;
+  if(above >= Math.min(want, 300)){
+    ph = Math.min(want, above);
+    top = fr.top - gap - ph;
+  } else if(below >= Math.min(want, 300)){
+    ph = Math.min(want, below);
+    top = fr.bottom + gap;
+  } else {
+    ph = Math.min(want, Math.max(above, below));
+    top = above >= below ? fr.top - gap - ph : fr.bottom + gap;
+  }
+  ph = Math.min(ph, vh - TOPMIN - m, Math.round(520 * k));
+  ph = Math.max(ph, 220);
+  let left = fr.left + fr.width - pw;
+  left = clamp(left, m, vw - pw - m);
+  top = clamp(top, TOPMIN, vh - ph - m);
+
+  panel.style.left = Math.round(left) + 'px';
+  panel.style.top = Math.round(top) + 'px';
+  panel.style.right = 'auto';
+  panel.style.bottom = 'auto';
+  panel.style.width = pw + 'px';
+  panel.style.height = Math.round(ph) + 'px';
+}
+
+/* 让原脚本内部调用也走新实现 */
+window.positionCSPanel = positionPanel;
+
+/* ---------- 面板拖动（拖标题栏） ---------- */
+function initPanelDrag(){
+  const panel = $cs('csPanel');
+  if(!panel || panel.dataset.nxDrag) return;
+  const header = panel.querySelector('.cs-header');
+  if(!header) return;
+  panel.dataset.nxDrag = '1';
+
+  let sx = 0, sy = 0, ox = 0, oy = 0, dragging = false;
+
+  header.addEventListener('pointerdown', e => {
+    if(e.target.closest('.link') || e.target.closest('button') || e.target.closest('a')) return;
+    const r = panel.getBoundingClientRect();
+    dragging = true; sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top;
+    panel.classList.add('dragging');
+    try { header.setPointerCapture(e.pointerId); } catch(_){}
+  });
+  header.addEventListener('pointermove', e => {
+    if(!dragging) return;
+    const w = panel.offsetWidth, h = panel.offsetHeight;
+    const left = clamp(ox + e.clientX - sx, 8, window.innerWidth - w - 8);
+    const top = clamp(oy + e.clientY - sy, 8, window.innerHeight - h - 8);
+    panel._manual = true;
+    panel.style.left = Math.round(left) + 'px';
+    panel.style.top = Math.round(top) + 'px';
+    panel.style.right = 'auto';
+    panel.style.bottom = 'auto';
+    if(e.cancelable) e.preventDefault();
+  });
+  const end = () => {
+    if(!dragging) return;
+    dragging = false;
+    panel.classList.remove('dragging');
+  };
+  header.addEventListener('pointerup', end);
+  header.addEventListener('pointercancel', end);
+
+  /* 关闭后回到自动跟随位置 */
+  new MutationObserver(() => {
+    if(!panel.classList.contains('show')) panel._manual = false;
+  }).observe(panel, { attributes: true, attributeFilter: ['class'] });
+}
+
+/* ---------- 事件绑定 ---------- */
+function boot(){
+  initFabDrag();
+  initPanelDrag();
+
+  window.addEventListener('resize', () => {
+    const fab = $cs('csFab');
+    if(fab && fab.style.left){
+      const r = fab.getBoundingClientRect();
+      placeFab(r.left, r.top);
+    }
+    if(panelOn()) schedulePosition();
+  });
+
+  window.addEventListener('nx:font', () => {
+    if(panelOn()){ positionPanel(); setTimeout(positionPanel, 120); }
+  });
+
+  /* 面板一打开就按当前字号重新算尺寸 */
+  const panel = $cs('csPanel');
+  if(panel){
+    new MutationObserver(() => {
+      if(panel.classList.contains('show')) { positionPanel(); setTimeout(positionPanel, 60); }
+      else document.body.classList.remove('cs-sheet');
+    }).observe(panel, { attributes: true, attributeFilter: ['class'] });
+  }
+  if(panelOn()) positionPanel();
+}
+
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else boot();
+
+console.log('[Nexus v9] 助手浮窗：可拖动 / 自适应字号与视口');
 })();
 </script>
 </body>
