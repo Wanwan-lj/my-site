@@ -1016,6 +1016,7 @@ async function afterLogin(){
     updateGlobalUnread();
     initRealtime();
     if(typeof initDbWatch === 'function') initDbWatch();
+    if(typeof initPolling === 'function') initPolling();
 	if(typeof resetIdleTimer === 'function') resetIdleTimer();
   } catch(e){ showLoading(false); toast('加载失败: ' + e.message, 'err'); }
 }
@@ -1027,8 +1028,8 @@ function updateNavUser(){
   const name = state.profile.nickname || '用户';
   $('#navNick').textContent = name;
   const navA = $('#navAvatar');
-  if(state.profile.avatar_url){
-    navA.innerHTML = `<img src="${esc(state.profile.avatar_url)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%" />`;
+  if(avatarSrc(state.profile)){
+    navA.innerHTML = `<img src="${esc(avatarSrc(state.profile))}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%" />`;
   } else {
     navA.textContent = name.slice(0,1).toUpperCase();
   }
@@ -1874,18 +1875,50 @@ function pickAvatarFile(){
   if(inp) inp.click();
 }
 
-async function saveAvatarUrl(url){
-  const res = await sb.from('profiles').update({ avatar_url: url }).eq('id', state.user.id);
+// 头像取图统一入口：优先存储 URL，取不到就用数据库里的 base64（公司网络兜底）
+function avatarSrc(u){
+  if(!u) return '';
+  return u.avatar_url || u.avatar_data || '';
+}
+
+// 把图片压成正方形小图，避免 base64 把 profiles 表撑大
+function compressAvatar(file, size, quality){
+  size = size || 240; quality = quality || 0.8;
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      try{
+        const side = Math.min(img.width, img.height);
+        const sx = (img.width - side) / 2, sy = (img.height - side) / 2;
+        const cv = document.createElement('canvas');
+        cv.width = size; cv.height = size;
+        cv.getContext('2d').drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        URL.revokeObjectURL(objUrl);
+        resolve(cv.toDataURL('image/jpeg', quality));
+      }catch(e){ URL.revokeObjectURL(objUrl); reject(e); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(objUrl); reject(new Error('图片解码失败')); };
+    img.src = objUrl;
+  });
+}
+
+// 写库 + 本地状态 + 所有界面同步刷新
+async function saveAvatarFields(patch){
+  const res = await sb.from('profiles').update(patch).eq('id', state.user.id);
   if(res.error) throw new Error(res.error.message);
-  state.profile.avatar_url = url;
-  // 同步到 state.users，消息页/侧栏/群成员里的「自己」头像才会立刻变
+  Object.assign(state.profile, patch);
   const me = state.users.find(u => u.id === state.user.id);
-  if(me) me.avatar_url = url;
-  else state.users.push({ id: state.user.id, nickname: state.profile.nickname, account: state.profile.account, avatar_url: url, role: state.profile.role });
+  if(me) Object.assign(me, patch);
+  else state.users.push(Object.assign({ id: state.user.id, nickname: state.profile.nickname, account: state.profile.account, role: state.profile.role }, patch));
   renderProfile();
   updateNavUser();
   renderIMSidebar();
   if(state.currentRoom) fetchMessages();
+}
+
+async function saveAvatarUrl(url){
+  await saveAvatarFields({ avatar_url: url, avatar_data: null });
   toast('头像已更新', 'ok');
 }
 
@@ -1911,11 +1944,21 @@ async function uploadToAvatars(folderPrefix, file){
 async function uploadAvatar(file){
   if(!file) return;
   if(!file.type.startsWith('image/')) return toast('请选择图片文件', 'err');
-  if(file.size > 2 * 1024 * 1024) return toast('图片不能超过 2MB', 'err');
+  if(file.size > 5 * 1024 * 1024) return toast('图片不能超过 5MB', 'err');
   showLoading(true);
   try{
-    const r = await uploadToAvatars('avatar', file);
-    await saveAvatarUrl(r.url);
+    // 通道 1：直传 Storage（手机 / 正常网络走这条）
+    try{
+      const r = await uploadToAvatars('avatar', file);
+      await saveAvatarFields({ avatar_url: r.url, avatar_data: null });
+      toast('头像已更新', 'ok');
+    }catch(upErr){
+      // 通道 2：直传被网络拦（公司网络常见），压成小图存数据库，走普通 HTTPS 写库
+      console.warn('[avatar] 直传 Storage 失败，降级为数据库 base64：', upErr && upErr.message);
+      const dataUrl = await compressAvatar(file);
+      await saveAvatarFields({ avatar_url: null, avatar_data: dataUrl });
+      toast('直传被拦截，已用兜底方式保存（' + Math.round(dataUrl.length / 1024) + 'KB）', 'ok');
+    }
   } catch(e){ console.error(e); toast('上传失败: ' + e.message, 'err'); }
   finally{ showLoading(false); }
 }
@@ -1934,8 +1977,8 @@ function renderProfile(){
   const acc = state.profile.account || (state.user.email || '').replace(DOMAIN,'');
 
   const profAvatarEl = $('#profAvatar');
-  if(state.profile.avatar_url){
-    profAvatarEl.innerHTML = `<img src="${esc(state.profile.avatar_url)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%" />`;
+  if(avatarSrc(state.profile)){
+    profAvatarEl.innerHTML = `<img src="${esc(avatarSrc(state.profile))}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%" />`;
   } else {
     profAvatarEl.textContent = name.slice(0,1).toUpperCase();
   }
@@ -2303,7 +2346,7 @@ function renderIMSidebar(){
     const unread = room ? (state.unreadMessages[room.id] || 0) : 0;
     const isActive = state.currentRoom && state.currentRoom.type === 'direct' && Array.isArray(state.currentRoom.members) && state.currentRoom.members.includes(u.id);
     return `<div class="im-contact ${isActive ? 'active' : ''}" onclick="startDirectChat('${u.id}')">
-      <div class="avatar" style="width:24px;height:24px;font-size:10px;overflow:hidden">${u.avatar_url ? `<img src="${esc(u.avatar_url)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%" />` : esc((u.nickname||'U').slice(0,1))}</div>
+      <div class="avatar" style="width:24px;height:24px;font-size:10px;overflow:hidden">${avatarSrc(u) ? `<img src="${esc(avatarSrc(u))}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%" />` : esc((u.nickname||'U').slice(0,1))}</div>
       <span>${esc(u.nickname || u.account)}</span>
       ${unread > 0 ? `<span class="im-unread">${unread}</span>` : ''}
     </div>`;
@@ -2510,7 +2553,7 @@ function renderMemberManager(){
       id: uid,
       name: u ? (u.nickname || u.account) : '未知用户',
       account: u ? (u.account || '') : '',
-      avatar_url: u ? (u.avatar_url || '') : '',
+      avatar_url: u ? (avatarSrc(u) || '') : '',
       isOwner: uid === room.owner_id,
       isAdmin: (Array.isArray(room.admins) ? room.admins : []).includes(uid),
       isSelf: uid === state.user.id
@@ -2843,7 +2886,7 @@ function renderMsgHTML(m){
 
   const isMine = m.sender_id === state.user.id;
   const senderUser = state.users.find(u => u.id === m.sender_id);
-  const senderAvatar = senderUser ? senderUser.avatar_url : '';
+  const senderAvatar = avatarSrc(senderUser);
   const senderInitial = (m.sender_name || 'U').slice(0,1);
 
   if (m.is_recalled) {
@@ -2947,6 +2990,8 @@ async function fetchMessages(){
     updateGlobalUnread();
   }
   container.innerHTML = renderMsgList(msgs);
+  state.lastMsgKey = state.lastMsgKey || {};
+  state.lastMsgKey[roomId] = msgs[msgs.length - 1].id;
   if(atBottom) container.scrollTop = container.scrollHeight;
 }
 
@@ -3205,6 +3250,106 @@ function initDbWatch(){
         console.warn('[realtime] 订阅失败：确认 profiles / chat_rooms / published_tasks 已加入 supabase_realtime 发布');
       }
     });
+}
+// ===== 轮询兜底：WebSocket 被网络拦住时，用普通 HTTPS 定时拉，保证「不刷新也会变」=====
+const POLL_MSG_MS = 3000;    // 当前会话：3 秒查一次有没有新消息
+const POLL_META_MS = 10000;  // 头像/昵称/群资料/未读数：10 秒查一次
+let pollMsgTimer = null, pollMetaTimer = null;
+
+// 只查「当前会话最新一条消息的 id」，和上次比，变了才重新渲染（不跳滚动条）
+async function pollMessages(){
+  if(document.hidden || !state.user || !state.currentRoom) return;
+  const roomId = state.currentRoom.id;
+  const res = await sb.from('chat_messages')
+    .select('id')
+    .eq('room_id', roomId)
+    .order('created_at', { ascending: false })
+    .limit(1);
+  if(res.error || !res.data || !res.data.length) return;
+  const latestId = res.data[0].id;
+  state.lastMsgKey = state.lastMsgKey || {};
+  if(state.lastMsgKey[roomId] === undefined){ state.lastMsgKey[roomId] = latestId; return; }
+  if(state.lastMsgKey[roomId] === latestId) return;
+  state.lastMsgKey[roomId] = latestId;
+  console.log('[poll] 当前会话来了新消息 → 自动刷新');
+  await fetchMessages();
+}
+
+// 未读数按「最后已读时间」重算，幂等，不会和 WebSocket 重复累加
+async function pollUnread(){
+  const rooms = state.chatRooms.filter(isMyRoom);
+  if(!rooms.length) return;
+  const res = await sb.from('chat_messages')
+    .select('room_id,sender_id,created_at')
+    .in('room_id', rooms.map(r => r.id))
+    .order('created_at', { ascending: false })
+    .limit(500);
+  if(res.error || !res.data) return;
+  const counts = {};
+  res.data.forEach(m => {
+    if(m.sender_id === state.user.id) return;
+    if(new Date(m.created_at).getTime() > (state.lastReadAt[m.room_id] || 0)){
+      counts[m.room_id] = (counts[m.room_id] || 0) + 1;
+    }
+  });
+  if(state.currentRoom) counts[state.currentRoom.id] = 0;
+  const sig = JSON.stringify(counts);
+  if(sig === state.unreadSig) return;
+  state.unreadSig = sig;
+  state.unreadMessages = counts;
+  saveUnread();
+  renderIMSidebar();
+  updateGlobalUnread();
+}
+
+// 头像/昵称、群名/群头像/成员变动 → 拉快照比对，变了才重画
+async function pollMeta(){
+  if(document.hidden || !state.user) return;
+  try{
+    const [roomsQ, usersQ] = await Promise.all([
+      sb.from('chat_rooms').select('*'),
+      sb.from('profiles').select('*').limit(200)
+    ]);
+    let changed = false;
+
+    if(!roomsQ.error && Array.isArray(roomsQ.data)){
+      const sig = roomsQ.data.map(r => r.id + '#' + r.name + '#' + (r.avatar_url||'') + '#' + (r.members||[]).join(',')).join('|');
+      if(sig !== state.roomsSig){
+        state.roomsSig = sig;
+        state.chatRooms = roomsQ.data;
+        if(state.currentRoom){
+          const cur = state.chatRooms.find(r => r.id === state.currentRoom.id);
+          if(cur){ state.currentRoom = cur; refreshCurrentRoomHeader(); }
+          else { dropCurrentRoom(); }
+        }
+        changed = true;
+      }
+    }
+
+    if(!usersQ.error && Array.isArray(usersQ.data)){
+      const sig = usersQ.data.map(u => u.id + '#' + (u.avatar_url||'') + '#' + (u.nickname||'') + '#' + (u.avatar_data ? u.avatar_data.length : 0)).join('|');
+      if(sig !== state.usersSig){
+        state.usersSig = sig;
+        state.users = usersQ.data;
+        changed = true;
+        if(state.currentRoom) fetchMessages();   // 消息流里的头像/昵称跟着变
+      }
+    }
+
+    if(changed) renderIMSidebar();
+    await pollUnread();
+  } catch(e){ console.warn('[poll] 元数据刷新失败', e); }
+}
+
+function initPolling(){
+  clearInterval(pollMsgTimer); clearInterval(pollMetaTimer);
+  pollMsgTimer = setInterval(() => { pollMessages().catch(()=>{}); }, POLL_MSG_MS);
+  pollMetaTimer = setInterval(() => { pollMeta().catch(()=>{}); }, POLL_META_MS);
+  document.addEventListener('visibilitychange', () => {
+    if(document.hidden) return;
+    pollMessages().catch(()=>{}); pollMeta().catch(()=>{});
+  });
+  console.log('[poll] 兜底轮询已启动：消息 ' + POLL_MSG_MS + 'ms / 资料 ' + POLL_META_MS + 'ms');
 }
 $('#btnSendMsg').addEventListener('click', sendMsg);
 $('#imInput').addEventListener('keydown', e => {
