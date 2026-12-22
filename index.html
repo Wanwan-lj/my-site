@@ -3,8 +3,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>开发者 · 任务平台</title>
-<meta name="app-version" content="2026-12-21-15">
-<meta name="app-changelog" content="优化了天气数据">
+<meta name="app-version" content="2026-12-22-01">
+<meta name="app-changelog" content="新增功能在线状态">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
 <style>
@@ -2028,7 +2028,7 @@ async function renderAdmin(){
 
     return `<tr>
       <td>${esc(u.account||'-')}</td>
-      <td>${esc(u.nickname||'-')}</td>
+      <td>${esc(u.nickname||'-')} ${isUserOnline(u.id) ? '<span style="font-size:10px;color:#10b981">● 在线</span>' : '<span style="font-size:10px;color:var(--muted)">○ 离线</span>'}</td>
       <td>${roleTag}</td>
       <td>${managerCell}</td>
       <td>${subCell}</td>
@@ -2223,7 +2223,7 @@ function renderIMSidebar(){
     const unread = room ? (state.unreadMessages[room.id] || 0) : 0;
     const isActive = state.currentRoom && state.currentRoom.type === 'direct' && Array.isArray(state.currentRoom.members) && state.currentRoom.members.includes(u.id);
     return `<div class="im-contact ${isActive ? 'active' : ''}" onclick="startDirectChat('${u.id}')">
-      <div class="avatar" style="width:24px;height:24px;font-size:10px">${esc((u.nickname||'U').slice(0,1))}</div>
+      <div class="avatar" style="width:24px;height:24px;font-size:10px;position:relative">${esc((u.nickname||'U').slice(0,1))}${isUserOnline(u.id) ? '<span style="position:absolute;right:-1px;bottom:-1px;width:8px;height:8px;border-radius:50%;background:#10b981;border:1.5px solid var(--panel)"></span>' : ''}</div>
       <span>${esc(u.nickname || u.account)}</span>
       ${unread > 0 ? `<span class="im-unread">${unread}</span>` : ''}
     </div>`;
@@ -2878,6 +2878,47 @@ async function computeUnread(){
   });
   state.unreadMessages = unread;
   saveUnread();
+}
+
+// ===== 在线状态（Presence） =====
+let presenceChannel = null;
+const onlineUsers = new Set();   // 在线用户 id 集合
+
+function initPresence(){
+  if(presenceChannel) sb.removeChannel(presenceChannel);
+  onlineUsers.clear();
+  presenceChannel = sb.channel('online-users', {
+    config: { presence: { key: state.user.id } }
+  });
+  presenceChannel
+    .on('presence', { event: 'sync' }, () => {
+      const newState = presenceChannel.presenceState();
+      onlineUsers.clear();
+      Object.keys(newState).forEach(uid => onlineUsers.add(uid));
+      renderOnlineStatus();
+    })
+    .on('presence', { event: 'join' }, ({ key }) => { onlineUsers.add(key); renderOnlineStatus(); })
+    .on('presence', { event: 'leave' }, ({ key }) => {
+      // 可能还有别的 tab 在线，重新 sync 更准
+      const newState = presenceChannel.presenceState();
+      if(!newState[key]) onlineUsers.delete(key);
+      renderOnlineStatus();
+    })
+    .subscribe(async (status) => {
+      if(status === 'SUBSCRIBED'){
+        await presenceChannel.track({ user_id: state.user.id, nickname: state.profile?.nickname || '' });
+      }
+    });
+}
+
+function isUserOnline(uid){ return onlineUsers.has(uid); }
+
+// 在线状态变化后刷新显示（IM 联系人、用户管理）
+function renderOnlineStatus(){
+  if(typeof renderIMSidebar === 'function') renderIMSidebar();
+  if(typeof isAdmin === 'function' && isAdmin() && typeof renderAdmin === 'function'){
+    renderAdmin().catch(()=>{});
+  }
 }
 
 function initRealtime(){
@@ -4367,6 +4408,8 @@ initEmojiPanel();
 $('#btnLogout').addEventListener('click', async () => {
   try {
     await sb.auth.signOut();
+	if(typeof presenceChannel !== 'undefined' && presenceChannel){ sb.removeChannel(presenceChannel); presenceChannel = null; }
+  onlineUsers.clear();
   } catch (e) {
     console.warn('signOut 失败，手动清理本地会话', e);
   }
