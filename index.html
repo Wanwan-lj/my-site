@@ -3,8 +3,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>开发者 · 任务平台</title>
-<meta name="app-version" content="2026-12-22-16">
-<meta name="app-changelog" content="联机对战：3 人斗地主 / 4 人麻将；复制邀请修复、悔棋需对方同意、邀请好友发到消息、对局结束弹窗（再来一局/退出）">
+<meta name="app-version" content="2026-12-22-17">
+<meta name="app-changelog" content="斗地主：抢地主后亮底牌、加倍/不加倍、明牌×2；修复状态快照乱序导致手牌回退与地主底牌丢失">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
 <style>
@@ -6630,6 +6630,17 @@ console.log('[Nexus v9] 助手浮窗：可拖动 / 自适应字号与视口');
 .ddz-card.sel{transform:translateY(-.55em);box-shadow:0 0 0 2px var(--primary),0 .4em .8em -.3em rgba(0,0,0,.7)}
 .ddz-act{display:flex;gap:.4em;align-items:center;justify-content:center;min-height:2em}
 .ddz-hint{font-size:.78em;color:var(--muted)}
+.ddz-bottom{display:flex;flex-direction:column;align-items:center;gap:.3em;margin-bottom:.55em;padding:.4em .7em;border-radius:.7em;background:rgba(255,255,255,.035);border:1px dashed var(--line-soft);animation:nxgPop .25s both}
+.ddz-bottom .hd{font-size:.66em;color:var(--muted);letter-spacing:.1em;white-space:nowrap}
+.ddz-bottom .row{display:flex;gap:.35em}
+.ddz-bottom .lbl{font-size:.66em;letter-spacing:.12em;color:var(--muted);white-space:nowrap;flex:0 0 auto;min-width:2.2em;text-align:center;writing-mode:horizontal-tb}
+.ddz-bottom .mul{font-size:.72em;font-weight:800;color:#f59e0b;margin-left:.4em}
+.ddz-oph .mul{font-size:.62em;font-weight:800;color:#f59e0b}
+.ddz-ming{font-size:.6em;padding:.05em .4em;border-radius:999px;background:rgba(245,158,11,.16);color:#f59e0b;border:1px solid rgba(245,158,11,.45)}
+.ddz-opcards{display:flex;flex-wrap:nowrap;gap:1px;overflow-x:auto;margin-top:.25em;padding-bottom:.15em}
+.ddz-opcards .ddz-card{width:1.35em;height:1.95em;font-size:.68em;margin-left:-.15em;border-radius:.18em;box-shadow:none}
+.ddz-opcards .ddz-card:first-child{margin-left:0}
+.ddz-mytag{font-size:.68em;color:#f59e0b;text-align:center;margin-bottom:.2em}
 .mj{display:flex;flex-direction:column;width:100%;height:100%;gap:.3em;min-height:0}
 .mj-top{flex:0 0 auto;display:flex}
 .mj-mid{flex:1;display:flex;gap:.35em;min-height:0;align-items:center}
@@ -6784,6 +6795,7 @@ function tttWin(board, p){ for(const L of tttLines){ if(L.every(i => board[i] ==
 
 /* ---------- 房间连接 ---------- */
 function disconnect(){
+  clearTimeout(G.dblTimer);
   if(G.ch){ try { G.ch.untrack(); } catch(e){} try { sb.removeChannel(G.ch); } catch(e){} }
   G.ch = null; G.players = []; G.code = null;
 }
@@ -6822,6 +6834,8 @@ function send(obj){
   try { G.ch.send({ type: 'broadcast', event: 'm', payload: Object.assign({ by: peerId, t: Date.now() }, obj) }); } catch(e){}
 }
 function pushState(){
+  G.revSeq = Math.max(G.revSeq || 0, (G.st && G.st.rev) || 0) + 1;
+  if(G.st) G.st.rev = G.revSeq;
   send({ k: 'state', st: G.st });
 }
 
@@ -6838,7 +6852,14 @@ function refreshPlayers(){
       if(!old || item.ts < old.ts) map.set(pid, item);
     });
   });
-  const arr = Array.from(map.values()).sort((a,b) => (a.ts - b.ts) || (a.pid < b.pid ? -1 : 1));
+  const prevOrder = (G.players || []).map(p => p.pid);
+  const arr = Array.from(map.values()).sort((a, b) => {
+    const ia = prevOrder.indexOf(a.pid), ib = prevOrder.indexOf(b.pid);
+    if(ia >= 0 && ib >= 0) return ia - ib;
+    if(ia >= 0) return -1;
+    if(ib >= 0) return 1;
+    return (a.ts - b.ts) || (a.pid < b.pid ? -1 : 1);
+  });
   const wasRole = G.role;
   G.players = arr.slice(0, 4);
   G.seat = seatOf(peerId);
@@ -6868,8 +6889,20 @@ function onMsg(p){
   }
   if(p.k === 'state'){
     if(G.role === 'host') return;      /* 房主权威，忽略 */
-    if(p.st && p.st.g && p.st.g !== G.game){ G.game = p.st.g; G.myPick = null; }
-    G.st = p.st; render(); return;
+    if(!p.st) return;
+    /* 丢弃过期快照：网络乱序时旧状态会让手牌“倒退”，牌就回到了手里 */
+    const curRev = Math.max(G.revSeq || 0, (G.st && G.st.rev) || 0);
+    const fresh = (Date.now() - (G.lastStateAt || 0)) > 3000;   /* 房主可能刷新重开，超过 3 秒就接受 */
+    if((p.st.rev || 0) <= curRev && !fresh){ return; }
+    G.revSeq = p.st.rev || 0;
+    G.lastStateAt = Date.now();
+    if(p.st.g && p.st.g !== G.game){ G.game = p.st.g; G.myPick = null; }
+    G.st = p.st;
+    if(G.st.hands && G.seat >= 0){
+      const mine = G.st.hands[G.seat] || [];
+      G.sel = (G.sel || []).filter(c => mine.indexOf(c) >= 0);
+    }
+    render(); return;
   }
   if(p.k === 'game'){
     if(G.role !== 'host') return;
@@ -7203,7 +7236,7 @@ function resultInfo(){
   if(!done) return null;
   if(st.g === 'ddz'){
     const iWin = (st.winner === 'landlord') === (G.seat === st.landlord);
-    return { key: 'ddz|' + st.winner + '|' + st.seq, win: iWin, title: iWin ? '你赢了' : '这局输了', sub: st.winner === 'landlord' ? '地主获胜' : '农民获胜' };
+    return { key: 'ddz|' + st.winner + '|' + (st.mul || 1) + '|' + st.seats.join(','), win: iWin, title: iWin ? '你赢了' : '这局输了', sub: (st.winner === 'landlord' ? '地主获胜' : '农民获胜') + ' · 本局 ' + (st.mul || 1) + ' 倍' };
   }
   if(st.g === 'mj'){
     if(st.winner === 'draw') return { key: 'mj|draw|' + (st.wall ? st.wall.length : 0), draw: true, title: '流局', sub: '牌墙摸完，没有人胡牌' };
@@ -7274,6 +7307,7 @@ function statusInfo(){
   if(st.g === 'ddz'){
     if(st.status === 'done') return { txt: st.winner === 'landlord' ? '地主获胜' : '农民获胜', tag: '结束' };
     if(st.phase === 'bid') return { txt: st.bidSeat === G.seat ? '<b>轮到你叫地主</b>' : '叫地主阶段 · ' + escapeHtml(seatName(st.bidSeat)), tag: '叫地主' };
+    if(st.phase === 'double') return { txt: (st.doubles && st.doubles[G.seat] != null) ? '等待其他人选择加倍…' : '<b>底牌已亮出，选择加倍或明牌</b>', tag: '加倍' };
     if(st.turn === G.seat) return { txt: st.last ? '<b>轮到你出牌</b>（要压过桌面）' : '<b>轮到你出牌</b>', tag: '你的回合' };
     return { txt: '等待 ' + escapeHtml(seatName(st.turn)) + ' 出牌…', tag: '对方回合' };
   }
@@ -7904,10 +7938,11 @@ function newDdz(){
   const d = DDZ.deal();
   return {
     g:'ddz', status:'waiting', phase:'bid',
-    hands: d.hands, bottom: d.bottom,
+    hands: d.hands, bottom: d.bottom, bottomOpen: false,
     landlord: -1, bidSeat: 0, bids: [null, null, null],
     turn: -1, last: null, passCount: 0, plays: [null, null, null],
-    winner: null, seats: [0, 0, 0]
+    doubles: [null, null, null], ming: [false, false, false], mul: 1,
+    winner: null, seats: [0, 0, 0], rev: 0
   };
 }
 
@@ -7958,12 +7993,35 @@ function ddzAct(seat, a){
       const L = st.landlord;
       st.hands[L] = st.hands[L].concat(st.bottom);
       st.hands[L].sort((x, y) => DDZ.rank(y) - DDZ.rank(x) || DDZ.suit(x) - DDZ.suit(y));
-      st.phase = 'play';
+      st.bottomOpen = true;
+      st.phase = 'double';
+      st.doubles = [null, null, null];
+      st.ming = [false, false, false];
+      st.mul = 1;
       st.turn = L;
       st.plays = [null, null, null];
       st.last = null; st.passCount = 0;
-      log(seatName(L) + ' 成为地主');
+      log(seatName(L) + ' 成为地主，底牌已亮出');
+      ddzDoubleTimer();
     }
+    return;
+  }
+
+  if(a.do === 'double'){
+    if(st.phase !== 'double' || st.doubles[seat] != null) return;
+    st.doubles[seat] = a.v === 'double' ? 'double' : 'no';
+    if(st.doubles[seat] === 'double') st.mul = (st.mul || 1) * 2;
+    log(seatName(seat) + (st.doubles[seat] === 'double' ? ' 加倍' : ' 不加倍'));
+    if(st.doubles.every(v => v != null)) ddzBeginPlay();
+    return;
+  }
+
+  if(a.do === 'ming'){
+    if(st.phase !== 'double' && st.phase !== 'play') return;
+    if(st.ming[seat]) return;
+    st.ming[seat] = true;
+    st.mul = (st.mul || 1) * 2;
+    log(seatName(seat) + ' 明牌，倍数 ×2');
     return;
   }
 
@@ -7982,9 +8040,10 @@ function ddzAct(seat, a){
       st.status = 'done';
       st.winner = seat === st.landlord ? 'landlord' : 'farmer';
       const L2 = st.landlord;
+      const unit = st.mul || 1;
       for(let i = 0; i < needCnt(); i++){
-        if(i === L2) st.seats[i] += (st.winner === 'landlord' ? 2 : -2);
-        else st.seats[i] += (st.winner === 'landlord' ? -1 : 1);
+        if(i === L2) st.seats[i] += (st.winner === 'landlord' ? 2 : -2) * unit;
+        else st.seats[i] += (st.winner === 'landlord' ? -1 : 1) * unit;
       }
       log(seatName(seat) + ' 出完了，' + (st.winner === 'landlord' ? '地主赢' : '农民赢'));
       beep(st.winner === 'landlord' && seat === G.seat ? 880 : 520, 0.18, 'sine');
@@ -8009,6 +8068,27 @@ function ddzAct(seat, a){
     }
     return;
   }
+}
+
+function ddzDoubleTimer(){
+  clearTimeout(G.dblTimer);
+  G.dblTimer = setTimeout(() => {
+    const st = G.st;
+    if(!st || st.g !== 'ddz' || st.phase !== 'double') return;
+    st.doubles = (st.doubles || []).map(v => v == null ? 'no' : v);
+    ddzBeginPlay();
+    pushState(); render();
+  }, 8000);
+}
+function ddzBeginPlay(){
+  const st = G.st;
+  clearTimeout(G.dblTimer);
+  if(!st || st.g !== 'ddz') return;
+  st.phase = 'play';
+  st.turn = st.landlord;
+  st.last = null; st.passCount = 0;
+  st.plays = [null, null, null];
+  log('开始出牌 · 本局 ' + (st.mul || 1) + ' 倍');
 }
 
 /* ---------------- 麻将动作 ---------------- */
@@ -8165,32 +8245,44 @@ function drawDdz(wrap, st){
   const n = needCnt();
   const hand = (st.hands && st.hands[me]) || [];
   const selSet = G.sel || [];
+  const mul = st.mul || 1;
   const others = [];
   for(let d = 1; d < n; d++) others.push((me + d) % n);
 
   let html = '<div class="ddz">';
   /* 对手 */
   html += '<div class="ddz-others">';
-  others.forEach((s, i) => {
+  others.forEach(s => {
     const cnt = (st.hands[s] || []).length;
     const isL = st.landlord === s;
     const tag = st.phase === 'bid' ? (st.bids[s] || '考虑中') : (isL ? '地主' : '农民');
-    const play = st.plays[s];
+    const play = st.plays && st.plays[s];
     let playHtml = '';
     if(play === 'pass') playHtml = '<span class="ddz-pass">不要</span>';
     else if(play && play.cards) playHtml = play.cards.map(c => ddzCardHtml(c, {})).join('');
-    html += '<div class="ddz-op' + (st.turn === s ? ' turn' : '') + '">' +
+    const opened = !!(st.ming && st.ming[s]);
+    html += '<div class="ddz-op' + (st.turn === s && st.phase !== 'double' ? ' turn' : '') + '">' +
       '<div class="ddz-oph"><span class="nm">' + escapeHtml(seatName(s)) + '</span>' +
       '<span class="tag' + (isL ? ' lord' : '') + '">' + tag + '</span>' +
+      (st.doubles && st.doubles[s] === 'double' ? '<span class="mul">×2</span>' : '') +
+      (opened ? '<span class="ddz-ming">明牌</span>' : '') +
       '<span class="cnt">' + cnt + ' 张</span></div>' +
-      '<div class="ddz-opplay">' + playHtml + '</div></div>';
+      '<div class="ddz-opplay">' + playHtml + '</div>' +
+      (opened ? '<div class="ddz-opcards">' + (st.hands[s] || []).map(c => ddzCardHtml(c, {})).join('') + '</div>' : '') +
+      '</div>';
   });
   html += '</div>';
 
   /* 桌面 */
   html += '<div class="ddz-table">';
+  if(st.bottomOpen){
+    html += '<div class="ddz-bottom"><div class="hd">底牌 · 本局 ' + mul + ' 倍</div>' +
+      '<div class="row">' + st.bottom.map(c => ddzCardHtml(c, {})).join('') + '</div></div>';
+  }
   if(st.phase === 'bid'){
     html += '<div class="ddz-bidinfo">叫地主阶段 · ' + escapeHtml(seatName(st.bidSeat)) + ' 正在决定</div>';
+  } else if(st.phase === 'double'){
+    html += '<div class="ddz-bidinfo">' + escapeHtml(seatName(st.landlord)) + ' 成为地主 · 底牌已亮出，选择加倍</div>';
   } else if(st.last && st.last.cards){
     html += '<div class="ddz-last"><span class="who">' + escapeHtml(seatName(st.last.seat)) + ' 出</span>' +
       '<div class="cards">' + st.last.cards.map(c => ddzCardHtml(c, {})).join('') + '</div></div>';
@@ -8198,30 +8290,39 @@ function drawDdz(wrap, st){
     html += '<div class="ddz-bidinfo">' + (st.status === 'done' ? '本局结束' : '新一轮，自由出牌') + '</div>';
   }
   if(st.status === 'done'){
-    html += '<div class="ddz-result">' + (st.winner === 'landlord' ? '地主获胜' : '农民获胜') + '</div>';
+    html += '<div class="ddz-result">' + (st.winner === 'landlord' ? '地主获胜' : '农民获胜') + ' · ' + mul + ' 倍</div>';
   }
   html += '</div>';
 
   /* 我的手牌 */
   html += '<div class="ddz-mine">';
+  if(st.ming && st.ming[me]) html += '<div class="ddz-mytag">已明牌 · 你的手牌对所有人可见</div>';
   html += '<div class="ddz-hand">' + hand.map(c => ddzCardHtml(c, { sel: selSet.indexOf(c) >= 0, click: true })).join('') + '</div>';
   html += '<div class="ddz-act" id="ddzAct">';
   const myTurn = st.turn === me && st.status === 'playing';
-  if(st.phase === 'bid'){
-    if(st.bidSeat === me && st.status === 'playing'){
+  if(st.status !== 'playing'){
+    html += '<button class="nxg-btn pri" data-act="again">再来一局</button>';
+  } else if(st.phase === 'bid'){
+    if(st.bidSeat === me){
       html += '<button class="nxg-btn pri" data-act="bid:1">抢地主</button><button class="nxg-btn" data-act="bid:0">不抢</button>';
     } else {
       html += '<span class="ddz-hint">等待 ' + escapeHtml(seatName(st.bidSeat)) + ' 叫地主…</span>';
     }
-  } else if(st.status === 'playing'){
+  } else if(st.phase === 'double'){
+    if((st.doubles || [])[me] != null){
+      html += '<span class="ddz-hint">你选择了' + (st.doubles[me] === 'double' ? '加倍' : '不加倍') + '，等待其他人…</span>';
+    } else {
+      html += '<button class="nxg-btn pri" data-act="double:1">加倍</button><button class="nxg-btn" data-act="double:0">不加倍</button>';
+    }
+    if(!(st.ming && st.ming[me])) html += '<button class="nxg-btn ghost" data-act="ming" title="亮出你的手牌，本局倍数 ×2">明牌 ×2</button>';
+  } else if(st.phase === 'play'){
     if(myTurn){
       html += '<button class="nxg-btn" data-act="pass"' + (st.last && st.last.seat !== me ? '' : ' disabled') + '>不要</button>';
       html += '<button class="nxg-btn pri" data-act="play">出牌</button>';
     } else {
       html += '<span class="ddz-hint">等待 ' + escapeHtml(seatName(st.turn)) + ' 出牌…</span>';
     }
-  } else if(st.status === 'done'){
-    html += '<button class="nxg-btn pri" data-act="again">再来一局</button>';
+    if(!(st.ming && st.ming[me])) html += '<button class="nxg-btn ghost" data-act="ming" title="亮出你的手牌，本局倍数 ×2">明牌</button>';
   }
   html += '</div></div></div>';
   wrap.innerHTML = html;
@@ -8303,6 +8404,8 @@ function bindTableEvents(){
     if(actBtn){
       const v = actBtn.dataset.act;
       if(v.indexOf('bid:') === 0) return tableAct({ do:'bid', take: v === 'bid:1' });
+      if(v.indexOf('double:') === 0) return tableAct({ do:'double', v: v === 'double:1' ? 'double' : 'no' });
+      if(v === 'ming') return tableAct({ do:'ming' });
       if(v === 'play'){
         if(!G.sel.length){ toast('先选牌', 'err'); return; }
         return tableAct({ do:'play', cards: G.sel.slice() });
