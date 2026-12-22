@@ -3,7 +3,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>开发者 · 任务平台</title>
-<meta name="app-version" content="2026-12-22-02">
+<meta name="app-version" content="2026-12-22-03">
 <meta name="app-changelog" content="新增功能在线状态">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
@@ -2224,7 +2224,7 @@ function renderIMSidebar(){
     const isActive = state.currentRoom && state.currentRoom.type === 'direct' && Array.isArray(state.currentRoom.members) && state.currentRoom.members.includes(u.id);
     const online = (typeof isUserOnline === 'function') && isUserOnline(u.id);
     return `<div class="im-contact ${isActive ? 'active' : ''}" onclick="startDirectChat('${u.id}')">
-      <div class="avatar" style="width:24px;height:24px;font-size:10px;position:relative">${esc((u.nickname||'U').slice(0,1))}${online ? '<span style="position:absolute;right:-1px;bottom:-1px;width:8px;height:8px;border-radius:50%;background:#10b981;border:1.5px solid var(--panel)"></span>' : ''}</div>
+      <div class="avatar" style="width:24px;height:24px;font-size:10px">${esc((u.nickname||'U').slice(0,1))}</div>
       <span>${esc(u.nickname || u.account)}</span>
       ${unread > 0 ? `<span class="im-unread">${unread}</span>` : ''}
     </div>`;
@@ -2284,6 +2284,13 @@ function openRoom(roomId, type){
     titleHtml = esc(room.name);
   }
   $('#imHeaderTitle').innerHTML = titleHtml;
+    if(!isGroup && Array.isArray(room.members) && room.members.length === 2){
+    const otherId = room.members.find(id => id !== state.user.id);
+    const otherUser = state.users.find(u => u.id === otherId);
+    const otherName = otherUser ? (otherUser.nickname || otherUser.account) : (room.name || '对方');
+    const on = (typeof isUserOnline === 'function') && isUserOnline(otherId);
+    $('#imHeaderTitle').innerHTML = `${esc(otherName)} <span style="font-size:11px;color:${on?'#10b981':'var(--muted)'};font-weight:normal;margin-left:6px">${on?'● 在线':'○ 离线'}</span>`;
+  }
 
   $('#btnManageGroup').hidden = !isGroup;
   $('#btnLeaveGroup').hidden = !isGroup;
@@ -2916,15 +2923,15 @@ function renderOnlineStatus(){
   if(typeof isAdmin === 'function' && isAdmin() && typeof renderAdmin === 'function'){
     renderAdmin().catch(()=>{});
   }
-  // 刷新当前私聊头部在线状态
+  // 刷新当前私聊标题的在线状态
   const cr = state.currentRoom;
   if(cr && cr.type === 'direct' && Array.isArray(cr.members) && cr.members.length === 2){
     const otherId = cr.members.find(id => id !== state.user.id);
     const otherUser = state.users.find(u => u.id === otherId);
-    if(otherUser){
-      const on = isUserOnline(otherId);
-      $('#imHeaderTitle').innerHTML = esc(cr.name) + ` <span style="font-size:11px;color:${on?'#10b981':'var(--muted)'};font-weight:normal">${on?'● 在线':'○ 离线'}</span>`;
-    }
+    const otherName = otherUser ? (otherUser.nickname || otherUser.account) : (cr.name || '对方');
+    const on = (typeof isUserOnline === 'function') && isUserOnline(otherId);
+    const titleEl = document.getElementById('imHeaderTitle');
+    if(titleEl) titleEl.innerHTML = `${esc(otherName)} <span style="font-size:11px;color:${on?'#10b981':'var(--muted)'};font-weight:normal;margin-left:6px">${on?'● 在线':'○ 离线'}</span>`;
   }
 }
 
