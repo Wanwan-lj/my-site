@@ -3,8 +3,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>开发者 · 任务平台</title>
-<meta name="app-version" content="2026-12-22-13">
-<meta name="app-changelog" content="助手浮窗可拖动并记住位置；放大字号弹窗自动缩放到不遮挡">
+<meta name="app-version" content="2026-12-22-14">
+<meta name="app-changelog" content="新增联机对战：五子棋/井字棋/猜拳，房号开房、邀请链接、快捷语">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
 <style>
@@ -6468,5 +6468,860 @@ else boot();
 console.log('[Nexus v9] 助手浮窗：可拖动 / 自适应字号与视口');
 })();
 </script>
+<!-- ==================== v10：联机对战（五子棋 / 井字棋 / 猜拳） ==================== -->
+<style id="nxgCss">
+#nxgWrap{position:fixed;inset:0;z-index:997;display:none;align-items:center;justify-content:center;padding:1.6em;background:radial-gradient(900px 620px at 50% -12%,var(--nxg-aur,rgba(99,102,241,.18)),transparent 62%),rgba(2,6,18,.76);backdrop-filter:blur(10px)}
+#nxgWrap.show{display:flex;animation:nxgFade .2s ease}
+@keyframes nxgFade{from{opacity:0}to{opacity:1}}
+.nxg-box{position:relative;width:min(74em,100%);height:min(46em,calc(100vh - 3.2em));display:flex;flex-direction:column;overflow:hidden;border-radius:1.2em;background:linear-gradient(180deg,var(--panel),var(--panel-2));border:1px solid var(--line);box-shadow:0 3em 8em -2em rgba(0,0,0,.85),0 0 0 1px rgba(255,255,255,.04) inset;font-size:calc(1em * var(--nxg-k,1));animation:nxgPop .28s cubic-bezier(.2,.9,.25,1)}
+@keyframes nxgPop{from{opacity:0;transform:translateY(1.2em) scale(.98)}to{opacity:1;transform:none}}
+.nxg-box::before{content:'';position:absolute;inset:-30% -10% auto -10%;height:70%;background:radial-gradient(50% 60% at 20% 0%,rgba(99,102,241,.22),transparent 70%),radial-gradient(45% 55% at 80% 0%,rgba(168,85,247,.18),transparent 70%);pointer-events:none;filter:blur(6px)}
+.nxg-top{position:relative;display:flex;align-items:center;gap:.8em;padding:.85em 1.1em;border-bottom:1px solid var(--line-soft);flex:0 0 auto}
+.nxg-brand{display:flex;align-items:center;gap:.5em;font-weight:800;font-size:1em;letter-spacing:.02em}
+.nxg-dot{width:.5em;height:.5em;border-radius:50%;background:var(--primary);box-shadow:0 0 0 .18em rgba(99,102,241,.2),0 0 .9em var(--primary);animation:nxgPulse 1.8s ease-in-out infinite}
+@keyframes nxgPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.82)}}
+.nxg-brand b{color:var(--primary-soft)}
+.nxg-chip{display:none;align-items:center;gap:.45em;margin-left:.4em;padding:.25em .55em;border-radius:999px;border:1px dashed var(--line);font-size:.78em;color:var(--muted)}
+.nxg-chip.on{display:inline-flex}
+.nxg-chip b{color:var(--text);letter-spacing:.16em;font-family:ui-monospace,Menlo,monospace}
+.nxg-chip button{border:none;background:none;color:var(--primary-soft);cursor:pointer;font-size:.95em;font-weight:700;padding:0 .1em}
+.nxg-top-right{margin-left:auto;display:flex;align-items:center;gap:.4em}
+.nxg-ico{width:2em;height:2em;display:inline-flex;align-items:center;justify-content:center;border-radius:.55em;border:1px solid var(--line-soft);background:var(--input-bg);color:var(--muted);cursor:pointer;font-size:.95em;transition:.18s}
+.nxg-ico:hover{color:var(--text);border-color:var(--primary);transform:translateY(-1px)}
+.nxg-main{position:relative;display:flex;flex:1;min-height:0}
+.nxg-side{width:15.5em;flex:0 0 auto;padding:1em;border-right:1px solid var(--line-soft);display:flex;flex-direction:column;gap:.55em;overflow:auto}
+.nxg-lbl{font-size:.7em;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;margin-top:.35em}
+.nxg-games{display:grid;gap:.35em}
+.nxg-games button{display:flex;align-items:center;gap:.5em;padding:.55em .7em;border-radius:.6em;border:1px solid var(--line-soft);background:var(--input-bg);color:var(--text);cursor:pointer;font-size:.86em;font-weight:600;text-align:left;transition:.18s}
+.nxg-games button span{font-size:1.05em}
+.nxg-games button:hover{border-color:var(--primary);transform:translateX(2px)}
+.nxg-games button.on{border-color:var(--primary);background:linear-gradient(135deg,rgba(99,102,241,.22),rgba(139,92,246,.12));box-shadow:0 .5em 1.4em -.8em rgba(99,102,241,.9);color:#fff}
+.nxg-roomrow{display:flex;gap:.35em}
+.nxg-roomrow input{flex:1;min-width:0;padding:.5em .6em;border-radius:.55em;border:1px solid var(--line-soft);background:var(--input-bg);color:var(--text);font-size:.85em;letter-spacing:.14em;text-transform:uppercase;outline:none}
+.nxg-roomrow input:focus{border-color:var(--primary)}
+.nxg-btn{display:inline-flex;align-items:center;justify-content:center;gap:.4em;padding:.5em .8em;border-radius:.55em;border:1px solid var(--line-soft);background:var(--input-bg);color:var(--text);font-size:.82em;font-weight:700;cursor:pointer;transition:.18s;white-space:nowrap}
+.nxg-btn:hover{border-color:var(--primary);color:var(--primary-soft);transform:translateY(-1px)}
+.nxg-btn:active{transform:none}
+.nxg-btn.pri{background:linear-gradient(135deg,var(--primary),var(--primary-soft));border-color:transparent;color:#fff;box-shadow:0 .6em 1.6em -.7em rgba(99,102,241,.95)}
+.nxg-btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.nxg-players{display:grid;gap:.35em}
+.nxg-pl{display:flex;align-items:center;gap:.5em;padding:.42em .55em;border-radius:.55em;border:1px solid var(--line-soft);background:var(--input-bg)}
+.nxg-pl .av{width:1.7em;height:1.7em;border-radius:50%;display:grid;place-items:center;font-size:.75em;font-weight:800;color:#fff;background:linear-gradient(135deg,var(--primary),var(--primary-soft));flex:0 0 auto}
+.nxg-pl.g .av{background:linear-gradient(135deg,#38bdf8,#818cf8)}
+.nxg-pl .nm{font-size:.82em;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nxg-pl .tg{margin-left:auto;font-size:.66em;padding:.15em .45em;border-radius:999px;background:rgba(99,102,241,.16);color:var(--primary-soft);white-space:nowrap}
+.nxg-pl.turn{border-color:var(--primary);box-shadow:0 0 0 1px rgba(99,102,241,.35) inset}
+.nxg-pl.empty{opacity:.5;border-style:dashed}
+.nxg-emotes{display:flex;flex-wrap:wrap;gap:.3em}
+.nxg-emotes button{width:2.1em;height:2.1em;border-radius:.5em;border:1px solid var(--line-soft);background:var(--input-bg);cursor:pointer;font-size:.85em;transition:.15s}
+.nxg-emotes button:hover{transform:translateY(-2px) scale(1.06);border-color:var(--primary)}
+.nxg-stage{flex:1;min-width:0;display:flex;flex-direction:column;padding:.9em 1.1em 1em;overflow:hidden}
+.nxg-status{display:flex;align-items:center;gap:.5em;font-size:.85em;color:var(--muted);min-height:1.6em;flex:0 0 auto}
+.nxg-status b{color:var(--text);font-size:1.05em}
+.nxg-status .pill{padding:.15em .5em;border-radius:999px;font-size:.8em;border:1px solid var(--line-soft);background:var(--input-bg)}
+.nxg-stage-mid{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;margin:.4em 0}
+#nxgBoard{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-height:0}
+.nxg-canvas{border-radius:.9em;box-shadow:0 1.4em 3em -1.4em rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.05) inset;cursor:crosshair;touch-action:manipulation}
+.nxg-ttt{display:grid;grid-template-columns:repeat(3,1fr);gap:.5em;width:min(26em,76%);max-height:100%;aspect-ratio:1}
+.nxg-ttt button{border-radius:.7em;border:1px solid var(--line-soft);background:rgba(255,255,255,.03);color:var(--text);font-size:2.9em;font-weight:300;cursor:pointer;transition:.16s;display:grid;place-items:center;line-height:1}
+.nxg-ttt button:hover:not(:disabled){border-color:var(--primary);background:rgba(99,102,241,.12)}
+.nxg-ttt button:disabled{cursor:default}
+.nxg-ttt button.x{color:var(--primary-soft)}
+.nxg-ttt button.o{color:#38bdf8}
+.nxg-ttt button.win{background:linear-gradient(135deg,rgba(99,102,241,.35),rgba(56,189,248,.25));border-color:var(--primary);box-shadow:0 0 1.4em -.2em rgba(99,102,241,.9)}
+.nxg-rps{display:flex;gap:1em;justify-content:center;flex-wrap:wrap;width:100%}
+.nxg-rps .card{width:8.6em;padding:1.3em .7em 1.1em;border-radius:1em;border:1px solid var(--line-soft);background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.01));display:flex;flex-direction:column;align-items:center;gap:.35em;cursor:pointer;transition:.2s;font-size:.95em}
+.nxg-rps .card i{font-size:3.3em;font-style:normal;line-height:1;filter:drop-shadow(0 .2em .35em rgba(0,0,0,.5))}
+.nxg-rps .card span{font-size:.8em;color:var(--muted);font-weight:600}
+.nxg-rps .card:hover{transform:translateY(-4px);border-color:var(--primary);box-shadow:0 1.2em 2em -1em rgba(99,102,241,.9)}
+.nxg-rps .card:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.nxg-rps .card.picked{border-color:var(--primary);background:linear-gradient(180deg,rgba(99,102,241,.3),rgba(139,92,246,.1));transform:translateY(-4px)}
+.nxg-rpsres{margin-top:1.1em;font-size:.9em;color:var(--muted);text-align:center;min-height:1.5em}
+.nxg-rpsres b{font-size:1.25em;color:var(--primary-soft)}
+.nxg-foot{display:flex;align-items:center;gap:.5em;flex:0 0 auto;flex-wrap:wrap}
+.nxg-score{font-size:.82em;color:var(--muted);font-family:ui-monospace,Menlo,monospace}
+.nxg-score b{color:var(--text)}
+.nxg-foot .grow{margin-left:auto;display:flex;gap:.4em}
+.nxg-log{flex:0 0 auto;margin-top:.55em;max-height:3.4em;overflow:auto;font-size:.74em;color:var(--muted);display:flex;flex-direction:column;gap:.15em}
+.nxg-log div{opacity:.9}
+.nxg-log div b{color:var(--primary-soft);font-weight:600}
+.nxg-float{position:absolute;left:50%;top:60%;font-size:2.4em;pointer-events:none;animation:nxgFloat 1.5s ease forwards}
+@keyframes nxgFloat{0%{opacity:0;transform:translate(-50%,1em) scale(.7)}25%{opacity:1;transform:translate(-50%,0) scale(1.1)}100%{opacity:0;transform:translate(-50%,-3em) scale(1)}}
+.nxg-toast{position:absolute;left:50%;top:1em;transform:translateX(-50%);padding:.5em .9em;border-radius:.6em;background:rgba(17,24,39,.95);border:1px solid var(--line);font-size:.8em;color:var(--text);animation:nxgFade .2s ease;z-index:5}
+@media (max-width:900px){
+  #nxgWrap{padding:.5em}
+  .nxg-box{height:calc(100vh - 1em);width:100%}
+  .nxg-main{flex-direction:column}
+  .nxg-side{width:auto;border-right:none;border-bottom:1px solid var(--line-soft);max-height:38%;flex-direction:row;flex-wrap:wrap;align-items:center;gap:.45em}
+  .nxg-side .nxg-lbl{width:100%;margin:0}
+  .nxg-games{display:flex;flex:1;min-width:14em}
+  .nxg-games button{flex:1}
+  .nxg-players{display:flex;flex:1;min-width:12em}
+  .nxg-pl{flex:1}
+  .nxg-stage{padding:.6em}
+}
+body.light .nxg-brand b,body.light .nxg-chip b,body.light .nxg-log div b,body.light .nxg-rpsres b,body.light .nxg-status b{color:var(--primary)}
+body.light .nxg-pl .tg{color:#4f46e5;background:rgba(99,102,241,.12)}
+body.light .nxg-pl .av{box-shadow:0 2px 8px -4px rgba(0,0,0,.4)}
+body.light #nxgWrap{background:radial-gradient(900px 620px at 50% -12%,rgba(99,102,241,.12),transparent 62%),rgba(243,244,246,.86)}
+body.light .nxg-ttt button{background:rgba(0,0,0,.03)}
+body.light .nxg-rps .card{background:linear-gradient(180deg,#fff,rgba(0,0,0,.02))}
+</style>
+
+<script>
+(function(){
+'use strict';
+if(window.__NX_GM__) return;
+window.__NX_GM__ = true;
+if(typeof sb === 'undefined'){ console.warn('[NXG] 未找到 supabase 客户端，联机功能跳过'); return; }
+
+/* ---------- 基础工具 ---------- */
+const byId = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const nowT = () => { const d = new Date(); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
+const peerId = (function(){
+  try { let v = localStorage.getItem('nxg_pid'); if(!v){ v = 'p' + Math.random().toString(36).slice(2,9); localStorage.setItem('nxg_pid', v); } return v; }
+  catch(e){ return 'p' + Math.random().toString(36).slice(2,9); }
+})();
+function myName(){
+  try {
+    if(typeof state !== 'undefined' && state.profile) return state.profile.nickname || state.profile.account || '玩家';
+  } catch(e){}
+  return '玩家';
+}
+function code4(){
+  const s = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let out = '';
+  for(let i = 0; i < 4; i++) out += s[Math.floor(Math.random()*s.length)];
+  return out;
+}
+function myK(){
+  const v = parseInt(localStorage.getItem('nx_font') || '100', 10);
+  return clamp((isNaN(v) ? 100 : v) / 100, 0.8, 1.3);
+}
+
+/* ---------- 状态 ---------- */
+const G = {
+  code: null, ch: null, role: 'host', game: 'gomoku', st: null,
+  players: [], log: [], picks: { host: null, guest: null },
+  myPick: null, snd: true, hover: -1, connecting: false, wrap: null, opened: false
+};
+try { G.snd = localStorage.getItem('nxg_snd') !== '0'; } catch(e){}
+
+/* ---------- 音效 ---------- */
+let actx = null;
+function beep(freq, dur, type, vol){
+  if(!G.snd) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type || 'sine'; o.frequency.value = freq;
+    o.connect(g); g.connect(actx.destination);
+    const t = actx.currentTime;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol || 0.09, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + (dur || 0.12));
+    o.start(t); o.stop(t + (dur || 0.12) + 0.03);
+  } catch(e){}
+}
+
+/* ---------- 初始局面 ---------- */
+function freshState(game){
+  if(game === 'ttt') return { g:'ttt', board: new Array(9).fill(0), turn:'host', status:'waiting', winner:null, line:null, score:{host:0,guest:0}, seq:0 };
+  if(game === 'rps') return { g:'rps', round:1, status:'waiting', score:{host:0,guest:0}, has:{host:false,guest:false}, reveal:null };
+  return { g:'gomoku', board: new Array(225).fill(0), turn:'host', status:'waiting', winner:null, win:null, score:{host:0,guest:0}, seq:0, last:-1 };
+}
+const gomokuLines = (function(){ /* 预计算所有连五，加速判定 */ return null; })();
+
+/* ---------- 五子棋判定 ---------- */
+function gomokuWin(board, idx, p){
+  const N = 15, x = idx % N, y = Math.floor(idx / N);
+  const dirs = [[1,0],[0,1],[1,1],[1,-1]];
+  for(const [dx,dy] of dirs){
+    let line = [{x,y}];
+    for(let s = 1; s <= 4; s++){ const nx = x+dx*s, ny = y+dy*s; if(nx<0||ny<0||nx>=N||ny>=N||board[ny*N+nx]!==p) break; line.push({x:nx,y:ny}); }
+    for(let s = 1; s <= 4; s++){ const nx = x-dx*s, ny = y-dy*s; if(nx<0||ny<0||nx>=N||ny>=N||board[ny*N+nx]!==p) break; line.unshift({x:nx,y:ny}); }
+    if(line.length >= 5) return { p, line };
+  }
+  return null;
+}
+const tttLines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+function tttWin(board, p){ for(const L of tttLines){ if(L.every(i => board[i] === p)) return L; } return null; }
+
+/* ---------- 房间连接 ---------- */
+function disconnect(){
+  if(G.ch){ try { G.ch.untrack(); } catch(e){} try { sb.removeChannel(G.ch); } catch(e){} }
+  G.ch = null; G.players = []; G.code = null;
+}
+function connect(code){
+  disconnect();
+  G.code = code;
+  G.connecting = true;
+  let ch;
+  try {
+    ch = sb.channel('nx-game-' + code, { config: { broadcast: { self: false }, presence: { key: peerId } } });
+  } catch(e){ log('连接失败：' + e.message); return; }
+  G.ch = ch;
+  ch.on('broadcast', { event: 'm' }, msg => { try { onMsg(msg.payload || {}); } catch(e){ console.warn('[NXG]', e); } });
+  ch.on('presence', { event: 'sync' }, () => { refreshPlayers(); });
+  ch.on('presence', { event: 'join' }, () => { refreshPlayers(); });
+  ch.on('presence', { event: 'leave' }, () => { setTimeout(refreshPlayers, 60); });
+  ch.subscribe(status => {
+    if(status === 'SUBSCRIBED'){
+      G.connecting = false;
+      ch.track({ pid: peerId, name: myName(), ts: Date.now() }).then(() => {
+        refreshPlayers();
+        log('已进入房间 ' + code);
+        if(G.role === 'guest') send({ k: 'hello' });
+      }).catch(() => {});
+      render();
+    } else if(status === 'CHANNEL_ERROR' || status === 'TIMED_OUT'){
+      G.connecting = false;
+      log('房间连接失败，请检查网络后重试');
+      render();
+    }
+  });
+  render();
+}
+function send(obj){
+  if(!G.ch) return;
+  try { G.ch.send({ type: 'broadcast', event: 'm', payload: Object.assign({ by: peerId, t: Date.now() }, obj) }); } catch(e){}
+}
+function pushState(){
+  send({ k: 'state', st: G.st });
+}
+
+/* ---------- 参与者 / 角色 ---------- */
+function refreshPlayers(){
+  if(!G.ch) return;
+  const raw = G.ch.presenceState ? G.ch.presenceState() : {};
+  const map = new Map();
+  Object.keys(raw || {}).forEach(key => {
+    (raw[key] || []).forEach(m => {
+      const pid = m.pid || key;
+      const item = { pid, name: m.name || '玩家', ts: m.ts || 0 };
+      const old = map.get(pid);
+      if(!old || item.ts < old.ts) map.set(pid, item);
+    });
+  });
+  const arr = Array.from(map.values()).sort((a,b) => (a.ts - b.ts) || (a.pid < b.pid ? -1 : 1));
+  const wasRole = G.role;
+  G.players = arr.slice(0, 2);
+  G.role = (G.players[0] && G.players[0].pid === peerId) ? 'host' : 'guest';
+
+  if(G.role !== wasRole) log(G.role === 'host' ? '你是房主' : '你加入了房间');
+  if(G.role === 'host' && !G.st) G.st = freshState(G.game);
+  if(G.role === 'host' && G.st && G.st.status === 'waiting' && G.players.length >= 2){
+    G.st.status = 'playing';
+    pushState();
+  }
+  if(G.role === 'host' && G.players.length < 2 && G.st && G.st.status === 'playing' && G.st.winner == null){
+    /* 对手掉线，先停在原地，等对方回来 */
+    pushState();
+  }
+  render();
+}
+
+/* ---------- 收消息 ---------- */
+function onMsg(p){
+  if(!p || !p.k) return;
+  if(p.by === peerId) return;
+  if(p.k === 'hello'){
+    if(G.role === 'host' && G.st) pushState();
+    log('对手加入了房间');
+    return;
+  }
+  if(p.k === 'state'){
+    if(G.role === 'host') return;      /* 房主权威，忽略 */
+    if(p.st && p.st.g && p.st.g !== G.game){ G.game = p.st.g; G.myPick = null; }
+    G.st = p.st; render(); return;
+  }
+  if(p.k === 'game'){
+    if(G.role !== 'host') return;
+    switchGame(p.g, true);
+    return;
+  }
+  if(p.k === 'move'){
+    if(G.role !== 'host' || !G.st || G.st.status !== 'playing' || G.st.turn !== 'guest') return;
+    applyMove(p.i, 'guest');
+    pushState();
+    return;
+  }
+  if(p.k === 'pick'){
+    if(G.role !== 'host' || !G.st || G.st.g !== 'rps') return;
+    G.picks.guest = p.v;
+    maybeReveal();
+    return;
+  }
+  if(p.k === 'reset'){
+    if(G.role !== 'host') return;
+    doReset();
+    return;
+  }
+  if(p.k === 'undo'){
+    if(G.role !== 'host') return;
+    doUndo();
+    return;
+  }
+  if(p.k === 'emote'){
+    floatEmote(p.e);
+    log(p.name || '对手', p.e);
+    return;
+  }
+}
+
+/* ---------- 落子 / 判定 ---------- */
+function applyMove(idx, who){
+  const st = G.st;
+  if(!st || st.status !== 'playing') return;
+  if(st.g === 'gomoku'){
+    if(idx < 0 || idx > 224 || st.board[idx]) return;
+    st.board[idx] = who === 'host' ? 1 : 2;
+    st.last = idx; st.seq++;
+    const w = gomokuWin(st.board, idx, st.board[idx]);
+    if(w){ st.winner = who; st.win = w.line; st.status = 'done'; st.score[who]++; onGameEnd(who); }
+    else if(st.board.every(v => v)){ st.winner = 'tie'; st.status = 'done'; }
+    st.turn = who === 'host' ? 'guest' : 'host';
+  } else if(st.g === 'ttt'){
+    if(idx < 0 || idx > 8 || st.board[idx]) return;
+    st.board[idx] = who === 'host' ? 1 : 2;
+    st.seq++;
+    const L = tttWin(st.board, st.board[idx]);
+    if(L){ st.winner = who; st.line = L; st.status = 'done'; st.score[who]++; onGameEnd(who); }
+    else if(st.board.every(v => v)){ st.winner = 'tie'; st.status = 'done'; }
+    st.turn = who === 'host' ? 'guest' : 'host';
+  }
+  if(G.role === 'host') beep(st.board[idx] === 1 ? 520 : 400, 0.1, 'triangle');
+  render();
+}
+function onGameEnd(who){
+  beep(who === G.role ? 880 : 240, 0.18, 'sine');
+  setTimeout(() => beep(who === G.role ? 1180 : 180, 0.22, 'sine'), 140);
+  log(who === 'tie' ? '平局' : (who === G.role ? '🎉 你赢了' : '对手赢了'));
+}
+
+/* ---------- 猜拳 ---------- */
+function maybeReveal(){
+  const st = G.st;
+  if(!st || st.g !== 'rps') return;
+  const a = G.picks.host, b = G.picks.guest;
+  st.has = { host: !!a, guest: !!b };
+  if(a && b){
+    let winner = 'tie';
+    if(a !== b){
+      const win = { rock: 'scissors', scissors: 'paper', paper: 'rock' };
+      winner = win[a] === b ? 'host' : 'guest';
+    }
+    st.reveal = { host: a, guest: b, winner };
+    if(winner !== 'tie') st.score[winner]++;
+    st.status = 'reveal';
+    beep(660, 0.16, 'sine');
+    onGameEnd(winner === 'tie' ? 'tie' : winner);
+  }
+  render();
+  pushState();
+}
+
+/* ---------- 用户操作 ---------- */
+function humanMove(idx){
+  const st = G.st;
+  if(!st) { log('先创建或加入房间'); return; }
+  if(st.status !== 'playing'){ return; }
+  if(G.players.length < 2){ log('等待对手加入…'); return; }
+  if(st.turn !== G.role){ return; }
+  if(G.role === 'host'){ applyMove(idx, 'host'); pushState(); }
+  else { send({ k: 'move', i: idx }); beep(480, 0.08, 'triangle'); }
+}
+function humanPick(v){
+  const st = G.st;
+  if(!st || st.g !== 'rps') return;
+  if(st.status === 'reveal') return;
+  if(G.myPick){ return; }
+  G.myPick = v;
+  if(G.role === 'host'){ G.picks.host = v; maybeReveal(); }
+  else { send({ k: 'pick', v }); }
+  beep(600, 0.08, 'square');
+  render();
+}
+function doReset(){
+  const keep = (G.st && G.st.score) || { host: 0, guest: 0 };
+  G.st = freshState(G.game);
+  G.st.score = {...keep};
+  G.picks = { host: null, guest: null };
+  G.myPick = null;
+  if(G.players.length >= 2) G.st.status = 'playing';
+  pushState();
+  render();
+}
+function doUndo(){
+  const st = G.st;
+  if(!st || (st.g !== 'gomoku' && st.g !== 'ttt')) return;
+  if(st.status === 'done'){ st.status = 'playing'; st.winner = null; st.win = null; st.line = null; }
+  const board = st.board;
+  for(let i = board.length - 1; i >= 0; i--){
+    if(board[i]){
+      const v = board[i];
+      board[i] = 0;
+      st.turn = v === 1 ? 'host' : 'guest';
+      if(!board.some(x => x)) st.turn = 'host';
+      st.last = -1;
+      pushState(); render(); return;
+    }
+  }
+}
+
+/* ---------- 渲染：通用 ---------- */
+function log(who, text){
+  const line = who && text ? { t: nowT(), who, text } : { t: nowT(), text: who };
+  G.log.unshift(line);
+  G.log = G.log.slice(0, 30);
+  renderLog();
+}
+function renderLog(){
+  const el = byId('nxgLog');
+  if(!el) return;
+  el.innerHTML = G.log.slice(0, 6).map(l => '<div>' + l.t + ' ' + (l.who ? '<b>' + escapeHtml(l.who) + '</b> ' : '') + escapeHtml(l.text) + '</div>').join('');
+}
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+
+function floatEmote(ch){
+  const stage = byId('nxgBoardWrap');
+  if(!stage) return;
+  const d = document.createElement('div');
+  d.className = 'nxg-float'; d.textContent = ch;
+  d.style.left = (35 + Math.random() * 30) + '%';
+  stage.appendChild(d);
+  setTimeout(() => d.remove(), 1600);
+}
+
+function statusInfo(){
+  const st = G.st;
+  if(!G.code) return { txt: '创建房间或输入房号，和同事来一局', tag: '未连接' };
+  if(G.connecting) return { txt: '正在连接房间 ' + G.code + ' …', tag: '连接中' };
+  if(!st) return { txt: '等待房间状态…', tag: G.code };
+  if(G.players.length < 2) return { txt: '等待对手加入，把房间码 <b>' + G.code + '</b> 发给同事', tag: '等待中' };
+  if(st.status === 'done'){
+    if(st.winner === 'tie') return { txt: '平局，再来一局？', tag: '结束' };
+    return { txt: st.winner === G.role ? '🎉 你赢了！' : '这局对手赢了', tag: '结束' };
+  }
+  if(st.g === 'rps'){
+    if(st.status === 'reveal') return { txt: '揭晓结果', tag: '比一比' };
+    if(G.myPick) return { txt: '已出拳，等对方…', tag: '对战中' };
+    return { txt: '选一个手势出拳', tag: '对战中' };
+  }
+  if(st.status === 'waiting') return { txt: '准备开始…', tag: '准备' };
+  return { txt: st.turn === G.role ? '<b>轮到你了</b>' : '等对方落子…', tag: st.turn === G.role ? '你的回合' : '对方回合' };
+}
+
+function render(){
+  if(!G.wrap) return;
+  const chip = byId('nxgChip');
+  if(chip){ chip.classList.toggle('on', !!G.code); if(G.code) byId('nxgCode').textContent = G.code; }
+  document.querySelectorAll('#nxgGames button').forEach(b => b.classList.toggle('on', b.dataset.g === G.game));
+  const nameMap = { gomoku: '五子棋', ttt: '井字棋', rps: '猜拳' };
+  const gname = byId('nxgGameName'); if(gname) gname.textContent = nameMap[G.game] || '';
+  const si = statusInfo();
+  const stEl = byId('nxgStatus');
+  if(stEl) stEl.innerHTML = '<span class="pill">' + escapeHtml(si.tag) + '</span><span>' + si.txt + '</span>';
+
+  /* 玩家 */
+  const pl = byId('nxgPlayers');
+  if(pl){
+    const st = G.st || {};
+    const rows = [];
+    for(let i = 0; i < 2; i++){
+      const p = G.players[i];
+      const role = i === 0 ? 'host' : 'guest';
+      const isMe = p && p.pid === peerId;
+      const turnNow = st.status === 'playing' && st.turn === role;
+      if(p){
+        rows.push('<div class="nxg-pl ' + (role === 'guest' ? 'g ' : '') + (turnNow ? 'turn' : '') + '">' +
+          '<div class="av">' + escapeHtml((p.name || '玩').slice(0,1)) + '</div>' +
+          '<div class="nm">' + escapeHtml(p.name) + (isMe ? '（你）' : '') + '</div>' +
+          '<div class="tg">' + (role === 'host' ? '房主' : '对手') + '</div></div>');
+      } else {
+        rows.push('<div class="nxg-pl empty"><div class="av">?</div><div class="nm">等待加入…</div><div class="tg">-' + '</div></div>');
+      }
+    }
+    pl.innerHTML = rows.join('');
+  }
+
+  /* 比分 */
+  const sc = byId('nxgScore');
+  if(sc){
+    const s = (G.st && G.st.score) || { host: 0, guest: 0 };
+    sc.innerHTML = '你 <b>' + s.host + '</b> : <b>' + s.guest + '</b> 对方';
+  }
+
+  renderBoard();
+  renderLog();
+}
+
+/* ---------- 渲染：棋盘 ---------- */
+let rafId = null;
+function renderBoard(){
+  if(rafId) return;
+  rafId = setTimeout(() => { rafId = null; drawBoard(); }, 0);
+}
+function drawBoard(){
+  const wrap = byId('nxgBoard');
+  if(!wrap) return;
+  const st = G.st;
+  if(G.game === 'gomoku') drawGomoku(wrap, st);
+  else if(G.game === 'ttt') drawTTT(wrap, st);
+  else drawRPS(wrap, st);
+}
+
+function getAcc(){
+  const cs = getComputedStyle(document.documentElement);
+  return {
+    acc: (cs.getPropertyValue('--primary') || '#6366f1').trim() || '#6366f1',
+    soft: (cs.getPropertyValue('--primary-soft') || '#818cf8').trim() || '#818cf8',
+    text: (cs.getPropertyValue('--text') || '#e5e7eb').trim() || '#e5e7eb',
+    line: (cs.getPropertyValue('--line') || 'rgba(99,102,241,.18)').trim()
+  };
+}
+function drawGomoku(wrap, st){
+  const box = wrap.getBoundingClientRect();
+  const size = Math.round(Math.max(220, Math.min(box.width - 8, box.height - 8, 640)));
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  let cv = wrap.querySelector('canvas');
+  if(!cv){
+    wrap.innerHTML = '';
+    cv = document.createElement('canvas'); cv.className = 'nxg-canvas';
+    wrap.appendChild(cv);
+    cv.addEventListener('click', e => {
+      const r = cv.getBoundingClientRect();
+      const i = hitGomoku(r, e.clientX, e.clientY, cv._geo);
+      if(i >= 0) humanMove(i);
+    });
+    cv.addEventListener('mousemove', e => {
+      const r = cv.getBoundingClientRect();
+      const i = hitGomoku(r, e.clientX, e.clientY, cv._geo);
+      if(i !== G.hover){ G.hover = i; drawGomoku(wrap, G.st); }
+    });
+    cv.addEventListener('mouseleave', () => { if(G.hover !== -1){ G.hover = -1; drawGomoku(wrap, G.st); } });
+  }
+  cv.width = size * dpr; cv.height = size * dpr;
+  cv.style.width = size + 'px'; cv.style.height = size + 'px';
+  const pad = size * 0.035, cell = (size - pad * 2) / 14;
+  cv._geo = { size, pad, cell };
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, size, size);
+
+  const C = getAcc();
+  const light = document.body.classList.contains('light');
+  const bg = ctx.createLinearGradient(0, 0, size, size);
+  if(light){ bg.addColorStop(0, '#fbfbfd'); bg.addColorStop(1, '#eef1f8'); }
+  else { bg.addColorStop(0, 'rgba(255,255,255,.055)'); bg.addColorStop(1, 'rgba(255,255,255,.015)'); }
+  ctx.fillStyle = bg;
+  roundRect(ctx, 0, 0, size, size, size * 0.03); ctx.fill();
+
+  ctx.strokeStyle = light ? 'rgba(30,41,59,.22)' : 'rgba(255,255,255,.14)';
+  ctx.lineWidth = 1;
+  for(let i = 0; i < 15; i++){
+    const p = pad + i * cell;
+    ctx.beginPath(); ctx.moveTo(pad, p); ctx.lineTo(size - pad, p); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(p, pad); ctx.lineTo(p, size - pad); ctx.stroke();
+  }
+  /* 星位 */
+  ctx.fillStyle = light ? 'rgba(30,41,59,.5)' : 'rgba(255,255,255,.4)';
+  [[3,3],[3,11],[11,3],[11,11],[7,7]].forEach(([x,y]) => {
+    ctx.beginPath(); ctx.arc(pad + x*cell, pad + y*cell, Math.max(2, cell*0.09), 0, Math.PI*2); ctx.fill();
+  });
+
+  const board = (st && st.board) || new Array(225).fill(0);
+  const r = cell * 0.43;
+  for(let i = 0; i < 225; i++){
+    const v = board[i]; if(!v) continue;
+    const x = pad + (i % 15) * cell, y = pad + Math.floor(i / 15) * cell;
+    drawStone(ctx, x, y, r, v === 1, C, light);
+  }
+  /* 最后一手 */
+  if(st && st.last >= 0 && board[st.last]){
+    const x = pad + (st.last % 15) * cell, y = pad + Math.floor(st.last / 15) * cell;
+    ctx.beginPath(); ctx.arc(x, y, r * 0.28, 0, Math.PI*2);
+    ctx.fillStyle = board[st.last] === 1 ? 'rgba(255,255,255,.9)' : C.acc;
+    ctx.fill();
+  }
+  /* 预览 */
+  if(G.hover >= 0 && board[G.hover] === 0 && G.st && G.st.status === 'playing' && G.st.turn === G.role && G.players.length >= 2){
+    const x = pad + (G.hover % 15) * cell, y = pad + Math.floor(G.hover / 15) * cell;
+    ctx.globalAlpha = 0.35;
+    drawStone(ctx, x, y, r, G.role === 'host', C, light);
+    ctx.globalAlpha = 1;
+  }
+  /* 连五高亮 */
+  if(st && st.win && st.win.length >= 5){
+    const a = st.win[0], b = st.win[st.win.length - 1];
+    ctx.save();
+    ctx.strokeStyle = C.acc; ctx.lineWidth = Math.max(2, cell * 0.13);
+    ctx.shadowColor = C.acc; ctx.shadowBlur = cell * 0.9; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pad + a.x*cell, pad + a.y*cell);
+    ctx.lineTo(pad + b.x*cell, pad + b.y*cell);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+function drawStone(ctx, x, y, r, black, C, light){
+  const g = ctx.createRadialGradient(x - r*0.35, y - r*0.4, r*0.1, x, y, r);
+  if(black){
+    g.addColorStop(0, C.soft); g.addColorStop(0.45, C.acc); g.addColorStop(1, 'rgba(8,10,20,1)');
+  } else {
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.6, light ? '#dbe2ee' : '#e8ecf7'); g.addColorStop(1, light ? '#b8c2d4' : '#9aa7bd');
+  }
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.fillStyle = g; ctx.fill();
+  ctx.lineWidth = 1; ctx.strokeStyle = black ? 'rgba(255,255,255,.18)' : 'rgba(0,0,0,.22)'; ctx.stroke();
+}
+function hitGomoku(rect, cx, cy, geo){
+  if(!geo) return -1;
+  const { pad, cell } = geo;
+  const x = (cx - rect.left - pad) / cell, y = (cy - rect.top - pad) / cell;
+  const ix = Math.round(x), iy = Math.round(y);
+  if(ix < 0 || iy < 0 || ix > 14 || iy > 14) return -1;
+  if(Math.hypot(x - ix, y - iy) > 0.55) return -1;
+  return iy * 15 + ix;
+}
+function roundRect(ctx, x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawTTT(wrap, st){
+  if(!wrap.querySelector('.nxg-ttt')){
+    wrap.innerHTML = '<div class="nxg-ttt">' + Array.from({length:9}, (_, i) => '<button data-i="' + i + '"></button>').join('') + '</div>';
+    wrap.querySelectorAll('.nxg-ttt button').forEach(b => b.addEventListener('click', () => humanMove(+b.dataset.i)));
+  }
+  const board = (st && st.board) || new Array(9).fill(0);
+  wrap.querySelectorAll('.nxg-ttt button').forEach((b, i) => {
+    const v = board[i];
+    b.textContent = v === 1 ? '✕' : v === 2 ? '○' : '';
+    b.className = (v === 1 ? 'x' : v === 2 ? 'o' : '') + (st && st.line && st.line.indexOf(i) >= 0 ? ' win' : '');
+    b.disabled = !!v || !G.st || G.st.status !== 'playing';
+  });
+}
+
+const RPS_MAP = { rock: { e: '✊', n: '石头' }, scissors: { e: '✌️', n: '剪刀' }, paper: { e: '✋', n: '布' } };
+function drawRPS(wrap, st){
+  const reveal = st && st.reveal;
+  if(!wrap.querySelector('.nxg-rps')){
+    wrap.innerHTML = '<div style="width:100%"><div class="nxg-rps">' +
+      ['rock','scissors','paper'].map(v => '<button class="card" data-v="' + v + '"><i>' + RPS_MAP[v].e + '</i><span>' + RPS_MAP[v].n + '</span></button>').join('') +
+      '</div><div class="nxg-rpsres" id="nxgRpsRes"></div></div>';
+    wrap.querySelectorAll('.nxg-rps .card').forEach(b => b.addEventListener('click', () => humanPick(b.dataset.v)));
+  }
+  const locked = !st || st.status === 'reveal' || !!G.myPick;
+  wrap.querySelectorAll('.nxg-rps .card').forEach(b => {
+    b.disabled = locked;
+    b.classList.toggle('picked', G.myPick === b.dataset.v);
+  });
+  const res = byId('nxgRpsRes');
+  if(res){
+    if(reveal){
+      const me = reveal[G.role], other = reveal[G.role === 'host' ? 'guest' : 'host'];
+      const w = reveal.winner;
+      res.innerHTML = '你 <b>' + RPS_MAP[me].e + '</b> &nbsp; vs &nbsp; 对方 <b>' + RPS_MAP[other].e + '</b><br>' +
+        (w === 'tie' ? '平局' : (w === G.role ? '🎉 你赢了这轮' : '这轮对方赢了'));
+    } else if(st && st.has && st.has[G.role === 'host' ? 'guest' : 'host'] && !G.myPick){
+      res.textContent = '对方已出拳，等你…';
+    } else {
+      res.textContent = '';
+    }
+  }
+}
+
+/* ---------- 交互 ---------- */
+function switchGame(g, remote){
+  if(!remote && G.role === 'guest' && G.code){ send({ k: 'game', g }); }
+  G.game = g;
+  G.hover = -1; G.myPick = null;
+  if(G.role === 'host' || !G.code){
+    const keep = (G.st && G.st.score) || { host: 0, guest: 0 };
+    G.st = freshState(g);
+    G.st.score = keep;
+    if(G.players.length >= 2 && G.code) G.st.status = 'playing';
+    if(G.code) pushState();
+  }
+  G.picks = { host: null, guest: null };
+  render();
+}
+
+function openPanel(){
+  const w = byId('nxgWrap');
+  if(!w) return;
+  if(typeof closeGame === 'function'){ try { closeGame(); } catch(e){} }
+  w.style.setProperty('--nxg-k', String(myK()));
+  w.classList.add('show');
+  G.opened = true;
+  if(G.role === 'host' && !G.st) G.st = freshState(G.game);
+  render();
+  setTimeout(() => { renderBoard(); }, 60);
+}
+function closePanel(){
+  const w = byId('nxgWrap');
+  if(w) w.classList.remove('show');
+  G.opened = false;
+}
+function leaveRoom(){
+  disconnect();
+  G.st = null;
+  log('已离开房间');
+  render();
+}
+
+/* ---------- 构建 UI ---------- */
+function build(){
+  if(byId('nxgWrap')) return;
+  const div = document.createElement('div');
+  div.id = 'nxgWrap';
+  div.innerHTML = `
+  <div class="nxg-box">
+    <div class="nxg-top">
+      <div class="nxg-brand"><span class="nxg-dot"></span>联机对战<b id="nxgGameName">五子棋</b></div>
+      <div class="nxg-chip" id="nxgChip">房间 <b id="nxgCode">----</b><button id="nxgCopy" title="复制邀请链接">复制邀请</button></div>
+      <div class="nxg-top-right">
+        <button class="nxg-ico" id="nxgSnd" title="音效开关">🔊</button>
+        <button class="nxg-ico" id="nxgClose" title="关闭">✕</button>
+      </div>
+    </div>
+    <div class="nxg-main">
+      <aside class="nxg-side">
+        <div class="nxg-lbl">选择游戏</div>
+        <div class="nxg-games" id="nxgGames">
+          <button data-g="gomoku"><span>⚫</span>五子棋</button>
+          <button data-g="ttt"><span>✕</span>井字棋</button>
+          <button data-g="rps"><span>✊</span>猜拳</button>
+        </div>
+        <div class="nxg-lbl">房间</div>
+        <div class="nxg-roomrow">
+          <input id="nxgCodeInput" maxlength="4" placeholder="房号" />
+          <button class="nxg-btn" id="nxgJoin">加入</button>
+        </div>
+        <button class="nxg-btn pri" id="nxgCreate">＋ 创建新房间</button>
+        <div class="nxg-lbl">玩家</div>
+        <div class="nxg-players" id="nxgPlayers"></div>
+        <div class="nxg-lbl">快捷语</div>
+        <div class="nxg-emotes" id="nxgEmotes">
+          <button data-e="😀">😀</button><button data-e="😱">😱</button><button data-e="🎉">🎉</button><button data-e="666">666</button><button data-e="🤔">🤔</button>
+        </div>
+      </aside>
+      <section class="nxg-stage">
+        <div class="nxg-status" id="nxgStatus"></div>
+        <div class="nxg-stage-mid" id="nxgBoardWrap"><div id="nxgBoard"></div></div>
+        <div class="nxg-foot">
+          <div class="nxg-score" id="nxgScore">你 0 : 0 对方</div>
+          <div class="grow">
+            <button class="nxg-btn" id="nxgUndo">悔棋</button>
+            <button class="nxg-btn" id="nxgReset">再来一局</button>
+            <button class="nxg-btn" id="nxgLeave">离开</button>
+          </div>
+        </div>
+        <div class="nxg-log" id="nxgLog"></div>
+      </section>
+    </div>
+  </div>`;
+  document.body.appendChild(div);
+  G.wrap = div;
+
+  byId('nxgClose').addEventListener('click', closePanel);
+  byId('nxgCreate').addEventListener('click', () => {
+    const code = code4();
+    connect(code);
+    log('房间已创建：' + code);
+  });
+  byId('nxgJoin').addEventListener('click', () => {
+    const v = (byId('nxgCodeInput').value || '').trim().toUpperCase();
+    if(v.length !== 4){ toast('请输入 4 位房号', 'err'); return; }
+    connect(v);
+  });
+  byId('nxgCodeInput').addEventListener('keydown', e => { if(e.key === 'Enter') byId('nxgJoin').click(); });
+  byId('nxgCopy').addEventListener('click', () => {
+    if(!G.code) return;
+    const link = location.origin + location.pathname + '?g=' + G.code;
+    const done = () => toast('邀请链接已复制', 'ok');
+    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(link).then(done).catch(() => toast(link, 'ok')); }
+    else toast(link, 'ok');
+  });
+  byId('nxgSnd').addEventListener('click', () => {
+    G.snd = !G.snd;
+    try { localStorage.setItem('nxg_snd', G.snd ? '1' : '0'); } catch(e){}
+    byId('nxgSnd').textContent = G.snd ? '🔊' : '🔇';
+    if(G.snd) beep(700, 0.1, 'sine');
+  });
+  byId('nxgSnd').textContent = G.snd ? '🔊' : '🔇';
+
+  document.querySelectorAll('#nxgGames button').forEach(b => {
+    b.addEventListener('click', () => switchGame(b.dataset.g, false));
+  });
+  document.querySelectorAll('#nxgEmotes button').forEach(b => {
+    b.addEventListener('click', () => {
+      const e = b.dataset.e;
+      floatEmote(e);
+      if(G.ch) send({ k: 'emote', e, name: myName() });
+    });
+  });
+  byId('nxgUndo').addEventListener('click', () => {
+    if(G.role === 'host') doUndo(); else send({ k: 'undo' });
+  });
+  byId('nxgReset').addEventListener('click', () => {
+    if(G.role === 'host') doReset(); else send({ k: 'reset' });
+  });
+  byId('nxgLeave').addEventListener('click', leaveRoom);
+
+  document.addEventListener('keydown', e => {
+    if(e.key === 'Escape' && G.opened) closePanel();
+  });
+  window.addEventListener('resize', () => { if(G.opened) renderBoard(); });
+  window.addEventListener('nx:font', () => {
+    if(G.opened){ G.wrap.style.setProperty('--nxg-k', String(myK())); renderBoard(); }
+  });
+
+  /* 在原有小游戏弹窗里加入口 */
+  try {
+    const g2048 = Array.from(document.querySelectorAll('#gameModal button')).find(b => (b.textContent || '').trim() === '2048');
+    if(g2048 && !byId('nxgEntry')){
+      const b = document.createElement('button');
+      b.id = 'nxgEntry'; b.className = 'btn sm ghost'; b.textContent = '🌐 联机对战';
+      b.addEventListener('click', openPanel);
+      g2048.parentNode.insertBefore(b, g2048.nextSibling);
+    }
+  } catch(e){}
+}
+
+/* ---------- 启动 ---------- */
+function boot(){
+  build();
+  /* 邀请链接 ?g=XXXX */
+  let code = '';
+  try { code = (new URLSearchParams(location.search).get('g') || '').toUpperCase(); } catch(e){}
+  if(code && code.length === 4){
+    let tries = 0;
+    const t = setInterval(() => {
+      tries++;
+      const app = byId('appScreen');
+      const ready = app && !app.hidden;
+      if(ready || tries > 300){
+        clearInterval(t);
+        if(ready){ openPanel(); connect(code); }
+      }
+    }, 800);
+  }
+}
+
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else boot();
+
+/* 调试钩子 */
+window.__nxgDBG__ = { G, render, onMsg, humanMove, humanPick, switchGame, openPanel, connect, refreshPlayers, freshState, applyMove };
+console.log('[Nexus v10] 联机对战已就绪：五子棋 / 井字棋 / 猜拳');
+})();
+</script>
+
 </body>
 </html>
