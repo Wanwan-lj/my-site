@@ -3,8 +3,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>开发者 · 任务平台</title>
-<meta name="app-version" content="2026-12-22-14">
-<meta name="app-changelog" content="新增联机对战：五子棋/井字棋/猜拳，房号开房、邀请链接、快捷语">
+<meta name="app-version" content="2026-12-22-16">
+<meta name="app-changelog" content="联机对战：3 人斗地主 / 4 人麻将；复制邀请修复、悔棋需对方同意、邀请好友发到消息、对局结束弹窗（再来一局/退出）">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
 <style>
@@ -837,6 +837,7 @@ function renderMD(str){
   s = s.replace(/\*(.*?)\*/g,'<i>$1</i>');
   s = s.replace(/`(.*?)`/g,'<code>$1</code>');
   s = s.replace(/\n/g,'<br>');
+  s = s.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener" style="color:var(--primary-soft);text-decoration:underline;word-break:break-all">$1</a>');
   return s;
 }
 function uid(){ return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'id_' + Date.now().toString(36) + Math.random().toString(36).slice(2,10); }
@@ -6209,6 +6210,7 @@ function boot(){
   syncPanel();
   console.log('%c NEXUS v8 外观中心 ', 'background:linear-gradient(90deg,#6366f1,#22d3ee);color:#fff;border-radius:4px;padding:2px 6px', '主题 / 转场 / 字号 / 动态背景');
 }
+
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();
 
@@ -6520,6 +6522,28 @@ console.log('[Nexus v9] 助手浮窗：可拖动 / 自适应字号与视口');
 .nxg-status b{color:var(--text);font-size:1.05em}
 .nxg-status .pill{padding:.15em .5em;border-radius:999px;font-size:.8em;border:1px solid var(--line-soft);background:var(--input-bg)}
 .nxg-stage-mid{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;margin:.4em 0}
+.nxg-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,8,18,.66);backdrop-filter:blur(5px);z-index:30;border-radius:.8em;animation:nxgFade .22s ease both}
+.nxg-overlay[hidden]{display:none !important}
+.nxg-dialog{width:min(26em,90%);padding:1.3em 1.4em;border-radius:1em;background:linear-gradient(180deg,var(--panel),var(--panel-2));border:1px solid var(--line);box-shadow:0 2em 5em -1.5em rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.05) inset;text-align:center;animation:nxgPop .26s cubic-bezier(.2,.9,.25,1) both}
+.nxg-dialog h3{margin:.2em 0 .3em;font-size:1.15em}
+.nxg-dialog h4{margin:0 0 .5em;font-size:1em}
+.nxg-dialog-sub{font-size:.78em;color:var(--muted);margin:0 0 .8em;line-height:1.5}
+.nxg-dialog-act{display:flex;gap:.5em;justify-content:center;flex-wrap:wrap;margin-top:.4em}
+.nxg-res-emoji{font-size:2.2em;line-height:1;margin-bottom:.1em;animation:nxgPop .4s cubic-bezier(.2,.9,.25,1) both}
+.nxg-link{width:100%;padding:.55em .7em;border-radius:.5em;border:1px solid var(--line);background:var(--input-bg);color:var(--text);font-family:ui-monospace,Menlo,monospace;font-size:.72em;margin-bottom:.6em}
+.nxg-undobar{position:absolute;left:50%;top:.5em;transform:translateX(-50%);z-index:25;display:flex;align-items:center;gap:.5em;padding:.4em .75em;border-radius:999px;background:rgba(15,18,34,.92);border:1px solid var(--primary);box-shadow:0 .8em 2em -.6em rgba(0,0,0,.8);font-size:.76em;animation:nxgPop .22s both}
+.nxg-undobar[hidden]{display:none !important}
+.nxg-undobar .nxg-btn{padding:.25em .7em;font-size:1em}
+.nxg-undobar span{font-size:1.05em}
+.nxg-inv-box{width:min(30em,92%);max-height:86%;display:flex;flex-direction:column;text-align:left}
+.nxg-inv-tabs{display:flex;gap:.35em;margin-bottom:.55em}
+.nxg-inv-tabs button{flex:1;padding:.4em;border-radius:.5em;border:1px solid var(--line-soft);background:var(--input-bg);color:var(--muted);cursor:pointer;font-size:.78em}
+.nxg-inv-tabs button.on{border-color:var(--primary);color:var(--text);background:linear-gradient(135deg,rgba(99,102,241,.25),rgba(139,92,246,.12))}
+.nxg-inv-list{flex:1;min-height:6em;max-height:18em;overflow:auto;border:1px solid var(--line-soft);border-radius:.6em;padding:.5em .6em;display:flex;flex-direction:column;gap:.35em;font-size:.8em}
+.nxg-inv-item{display:flex;align-items:center;gap:.45em;cursor:pointer;padding:.15em 0}
+.nxg-inv-item input{accent-color:var(--primary)}
+.nxg-inv-item .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nxg-inv-item .k{font-size:.85em;color:var(--muted)}
 #nxgBoard{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-height:0}
 .nxg-canvas{border-radius:.9em;box-shadow:0 1.4em 3em -1.4em rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.05) inset;cursor:crosshair;touch-action:manipulation}
 .nxg-ttt{display:grid;grid-template-columns:repeat(3,1fr);gap:.5em;width:min(26em,76%);max-height:100%;aspect-ratio:1}
@@ -6559,7 +6583,116 @@ console.log('[Nexus v9] 助手浮窗：可拖动 / 自适应字号与视口');
   .nxg-players{display:flex;flex:1;min-width:12em}
   .nxg-pl{flex:1}
   .nxg-stage{padding:.6em}
+  .nxg-games{display:grid;grid-template-columns:repeat(auto-fit,minmax(5.4em,1fr));min-width:0;width:100%;gap:.3em}
+  .nxg-games button{flex:none;justify-content:center;padding:.5em .25em;gap:.3em}
+  .nxg-games button span{font-size:.95em}
+  .mj-myhand .mj-tile{width:1.55em;height:2.05em}
+  .mj2{grid-template-columns:2.6em minmax(0,1fr) 2.6em}
+  .mj2-side{font-size:.55em;padding:.2em .25em}
+  .nxg-side{overflow-x:hidden;max-height:34%;padding:.7em}
+  .nxg-roomrow{flex-wrap:wrap}
+  .nxg-roomrow input{flex:1 1 5em;min-width:0}
+  .nxg-roomrow .nxg-btn{flex:0 0 auto}
+  .nxg-side > .nxg-btn{width:100%}
+  .nxg-players{flex-wrap:wrap}
+  .mj-myhand{overflow-x:auto;justify-content:flex-start;flex-wrap:nowrap}
+  .mj-myhand::before,.mj-myhand::after{content:'';margin:auto}
 }
+
+/* ---- 斗地主 / 麻将 ---- */
+#nxgBoard.pg-full{align-items:stretch;justify-content:flex-start;width:100%;height:100%;overflow:auto}
+.nxg-pl .ct{font-size:.72em;color:var(--muted);margin-left:.4em;white-space:nowrap}
+.ddz{display:flex;flex-direction:column;width:100%;height:100%;gap:.45em;min-height:0}
+.ddz-others{display:flex;gap:.5em;flex:0 0 auto}
+.ddz-op{flex:1;border:1px solid var(--line-soft);border-radius:.7em;padding:.4em .55em;background:var(--input-bg);min-width:0}
+.ddz-op.turn{border-color:var(--primary);box-shadow:0 0 0 1px rgba(99,102,241,.35) inset}
+.ddz-oph{display:flex;align-items:center;gap:.35em;font-size:.78em}
+.ddz-oph .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ddz-oph .tag{font-size:.85em;padding:.1em .4em;border-radius:999px;background:rgba(99,102,241,.16);color:var(--primary-soft);white-space:nowrap}
+.ddz-oph .tag.lord{background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff}
+.ddz-oph .cnt{margin-left:auto;color:var(--muted);white-space:nowrap}
+.ddz-opplay{display:flex;margin-top:.3em;min-height:2.4em;align-items:center}
+.ddz-pass{font-size:.72em;color:var(--muted)}
+.ddz-table{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35em;min-height:3.2em;border-radius:.8em;border:1px dashed var(--line-soft);padding:.45em}
+.ddz-bidinfo{font-size:.78em;color:var(--muted)}
+.ddz-last{display:flex;flex-direction:column;align-items:center;gap:.25em}
+.ddz-last .who{font-size:.7em;color:var(--muted)}
+.ddz-last .cards{display:flex}
+.ddz-result{font-size:1em;font-weight:800;color:var(--primary-soft)}
+.ddz-mine{flex:0 0 auto;display:flex;flex-direction:column;gap:.35em}
+.ddz-hand{display:flex;justify-content:flex-start;align-items:flex-end;min-height:4.2em;overflow-x:auto;padding:.5em .2em .2em}
+.ddz-hand::before,.ddz-hand::after{content:'';margin:auto}
+.ddz-card{width:2.6em;height:3.7em;border-radius:.35em;background:#f8fafc;color:#0f172a;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;border:1px solid rgba(0,0,0,.15);box-shadow:0 .2em .5em -.2em rgba(0,0,0,.6);margin-left:-.5em;flex:0 0 auto;transition:.12s;position:relative;cursor:pointer;user-select:none}
+.ddz-card:first-child{margin-left:0}
+.ddz-card b{font-size:1em;line-height:1.05}
+.ddz-card i{font-size:.85em;font-style:normal;line-height:1}
+.ddz-card.red{color:#dc2626}
+.ddz-card.sel{transform:translateY(-.55em);box-shadow:0 0 0 2px var(--primary),0 .4em .8em -.3em rgba(0,0,0,.7)}
+.ddz-act{display:flex;gap:.4em;align-items:center;justify-content:center;min-height:2em}
+.ddz-hint{font-size:.78em;color:var(--muted)}
+.mj{display:flex;flex-direction:column;width:100%;height:100%;gap:.3em;min-height:0}
+.mj-top{flex:0 0 auto;display:flex}
+.mj-mid{flex:1;display:flex;gap:.35em;min-height:0;align-items:center}
+.mj-seat{border:1px solid var(--line-soft);border-radius:.6em;padding:.3em .45em;background:var(--input-bg);font-size:.74em;min-width:0}
+.mj-seat.top{width:100%}
+.mj-seat.left,.mj-seat.right{width:5.4em;max-height:100%;flex:0 0 auto;display:flex;flex-direction:column;gap:.2em;overflow:hidden}
+.mj-seat.turn{border-color:var(--primary);box-shadow:0 0 0 1px rgba(99,102,241,.3) inset}
+.mj-seat-h{display:flex;gap:.3em;align-items:center}
+.mj-seat-h .cnt{margin-left:auto;color:var(--muted)}
+.mj-seat-h .zz{color:#f59e0b}
+.mj-backs{display:flex;gap:1px;margin-top:.2em;flex-wrap:wrap}
+.mj-backs i{width:.5em;height:.75em;background:linear-gradient(180deg,#475569,#1e293b);border-radius:1px}
+.mj-river{flex:0 1 auto;max-height:100%;min-height:5.5em;border:1px dashed var(--line-soft);border-radius:.6em;padding:.35em .4em;display:flex;flex-direction:column;justify-content:center;gap:.18em;overflow:auto;min-height:0}
+.mj-row{display:flex;gap:.12em;flex-wrap:wrap;align-items:center;padding:.15em .1em;min-height:1.7em}
+.mj-row.hl{background:rgba(99,102,241,.12);border-radius:.3em}
+.mj-row-name{font-size:.6em;color:var(--muted);width:3.4em;flex:0 0 auto;overflow:hidden;white-space:nowrap}
+.mj-wall{font-size:.6em;color:var(--muted);margin-top:auto;text-align:right}
+.mj-tile{width:1.5em;height:2em;border-radius:.22em;background:#f8fafc;color:#0f172a;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;border-bottom:2px solid rgba(0,0,0,.25);cursor:pointer;flex:0 0 auto}
+.mj-tile b{font-size:.95em;line-height:1;color:var(--tc)}
+.mj-tile i{font-size:.62em;font-style:normal;line-height:1;color:var(--tc);opacity:.85}
+.mj-tile.sm{width:1.1em;height:1.5em;font-size:.82em;border-bottom-width:1px}
+.mj-tile.drawn{outline:2px solid var(--primary);transform:translateY(-.15em)}
+.mj-tile.lastd{outline:2px solid #f59e0b;box-shadow:0 0 .6em -.1em #f59e0b}
+.mj-meld{display:flex;gap:1px;margin-top:.12em;flex-wrap:wrap}
+.mj-bottom{flex:0 0 auto;display:flex;flex-direction:column;gap:.28em;padding:.35em .4em .1em;border-radius:.7em;background:rgba(255,255,255,.025);border:1px solid var(--line-soft)}
+.mj-mymelds{display:flex;gap:.4em;justify-content:center}
+.mj-myhand{display:flex;gap:.18em;justify-content:center;flex-wrap:wrap}
+.mj-myhand .mj-tile{width:2em;height:2.65em;font-size:1em}
+.mj-myhand .mj-tile b{font-size:1.05em}
+.mj-act{display:flex;gap:.35em;justify-content:center;align-items:center;min-height:1.9em}
+.mj2{flex:1;display:grid;grid-template-columns:5.6em minmax(0,1fr) 5.6em;grid-template-rows:auto minmax(0,1fr) auto;gap:.45em;min-height:0;width:100%}
+.mj2-side{border:1px solid var(--line-soft);border-radius:.7em;background:var(--input-bg);padding:.35em .4em;font-size:.7em;min-width:0;min-height:0;display:flex;flex-direction:column;gap:.3em;overflow:hidden}
+.mj2-side.turn{border-color:var(--primary);box-shadow:0 0 0 1px rgba(99,102,241,.35) inset,0 0 .8em -.2em var(--primary)}
+.mj2-side.turn .mj2-nm{color:var(--primary-soft)}
+.mj2-nm{display:flex;align-items:center;gap:.25em;font-weight:600;white-space:nowrap;overflow:hidden}
+.mj2-nm .cnt{margin-left:auto;color:var(--muted);font-weight:400}
+.mj2-nm .zz{color:#f59e0b}
+.mj2-backs{display:flex;flex-wrap:wrap;gap:1px;align-content:flex-start;overflow:hidden}
+.mj2-backs.col{flex-direction:column;flex-wrap:nowrap}
+.mj2-backs i{width:.52em;height:.78em;background:linear-gradient(180deg,#475569,#1e293b);border-radius:1px;flex:0 0 auto}
+.mj2-top{grid-column:2;grid-row:1;justify-self:center;max-width:100%}
+.mj2-top .mj2-backs{flex-direction:row;flex-wrap:nowrap;justify-content:center}
+.mj2-left{grid-column:1;grid-row:2;align-self:center;max-height:100%}
+.mj2-right{grid-column:3;grid-row:2;align-self:center;max-height:100%}
+.mj2-center{grid-column:2;grid-row:2;display:flex;flex-direction:column;justify-content:center;min-height:0;gap:.35em}
+.mj2-river{flex:0 1 auto;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:.4em;min-height:0;max-height:100%}
+.mj2-cell{border:1px dashed var(--line-soft);border-radius:.6em;padding:.3em .35em;display:flex;flex-direction:column;gap:.2em;min-height:6.4em;overflow:auto;background:rgba(255,255,255,.012)}
+.mj2-cell.hl{border-color:rgba(245,158,11,.6);background:rgba(245,158,11,.06)}
+.mj2-cell-h{font-size:.6em;color:var(--muted);display:flex;gap:.3em;align-items:center}
+.mj2-cell-h .n{margin-left:auto}
+.mj2-tiles{display:flex;flex-wrap:wrap;gap:.12em;align-content:flex-start}
+.mj2-info{flex:0 0 auto;display:flex;gap:.6em;justify-content:center;font-size:.62em;color:var(--muted)}
+.mj2-bottom{grid-column:1 / -1;grid-row:3;display:flex;flex-direction:column;gap:.3em;padding:.4em .5em .15em;border-radius:.8em;background:rgba(255,255,255,.03);border:1px solid var(--line-soft)}
+body.light .mj2-bottom{background:rgba(0,0,0,.02)}
+body.light .mj2-backs i{background:linear-gradient(180deg,#94a3b8,#475569)}
+@media (max-width:760px){
+  .mj2{grid-template-columns:3.4em minmax(0,1fr) 3.4em;gap:.3em}
+  .mj2-side{font-size:.6em;padding:.25em}
+}
+.mj-res{font-size:.85em;font-weight:700;color:var(--primary-soft)}
+.pg-wait{font-size:.85em;color:var(--muted)}
+body.light .ddz-card,body.light .mj-tile{background:#fff}
+body.light .mj-bottom{background:rgba(0,0,0,.02)}
 body.light .nxg-brand b,body.light .nxg-chip b,body.light .nxg-log div b,body.light .nxg-rpsres b,body.light .nxg-status b{color:var(--primary)}
 body.light .nxg-pl .tg{color:#4f46e5;background:rgba(99,102,241,.12)}
 body.light .nxg-pl .av{box-shadow:0 2px 8px -4px rgba(0,0,0,.4)}
@@ -6626,9 +6759,11 @@ function beep(freq, dur, type, vol){
 
 /* ---------- 初始局面 ---------- */
 function freshState(game){
-  if(game === 'ttt') return { g:'ttt', board: new Array(9).fill(0), turn:'host', status:'waiting', winner:null, line:null, score:{host:0,guest:0}, seq:0 };
+  if(game === 'ttt') return { g:'ttt', board: new Array(9).fill(0), turn:'host', status:'waiting', winner:null, line:null, score:{host:0,guest:0}, seq:0, undoReq:null };
   if(game === 'rps') return { g:'rps', round:1, status:'waiting', score:{host:0,guest:0}, has:{host:false,guest:false}, reveal:null };
-  return { g:'gomoku', board: new Array(225).fill(0), turn:'host', status:'waiting', winner:null, win:null, score:{host:0,guest:0}, seq:0, last:-1 };
+  if(game === 'ddz') return newDdz();
+  if(game === 'mj') return newMj();
+  return { g:'gomoku', board: new Array(225).fill(0), turn:'host', status:'waiting', winner:null, win:null, score:{host:0,guest:0}, seq:0, last:-1, undoReq:null };
 }
 const gomokuLines = (function(){ /* 预计算所有连五，加速判定 */ return null; })();
 
@@ -6705,17 +6840,18 @@ function refreshPlayers(){
   });
   const arr = Array.from(map.values()).sort((a,b) => (a.ts - b.ts) || (a.pid < b.pid ? -1 : 1));
   const wasRole = G.role;
-  G.players = arr.slice(0, 2);
-  G.role = (G.players[0] && G.players[0].pid === peerId) ? 'host' : 'guest';
+  G.players = arr.slice(0, 4);
+  G.seat = seatOf(peerId);
+  G.role = (G.seat === 0) ? 'host' : 'guest';
 
   if(G.role !== wasRole) log(G.role === 'host' ? '你是房主' : '你加入了房间');
   if(G.role === 'host' && !G.st) G.st = freshState(G.game);
-  if(G.role === 'host' && G.st && G.st.status === 'waiting' && G.players.length >= 2){
+  if(G.role === 'host' && G.st && G.st.status === 'waiting' && G.players.length >= needCnt()){
     G.st.status = 'playing';
     pushState();
   }
-  if(G.role === 'host' && G.players.length < 2 && G.st && G.st.status === 'playing' && G.st.winner == null){
-    /* 对手掉线，先停在原地，等对方回来 */
+  if(G.role === 'host' && G.players.length < needCnt() && G.st && G.st.status === 'playing' && G.st.winner == null){
+    /* 有人掉线，先停在原地，等对方回来 */
     pushState();
   }
   render();
@@ -6742,8 +6878,16 @@ function onMsg(p){
   }
   if(p.k === 'move'){
     if(G.role !== 'host' || !G.st || G.st.status !== 'playing' || G.st.turn !== 'guest') return;
+    if(seatOf(p.by) !== 1) return;
     applyMove(p.i, 'guest');
     pushState();
+    return;
+  }
+  if(p.k === 'act'){
+    if(G.role !== 'host') return;
+    const seat = seatOf(p.by);
+    if(seat < 0) return;
+    applyAct(seat, p.a);
     return;
   }
   if(p.k === 'pick'){
@@ -6760,6 +6904,20 @@ function onMsg(p){
   if(p.k === 'undo'){
     if(G.role !== 'host') return;
     doUndo();
+    return;
+  }
+  if(p.k === 'undoReq'){
+    const st = G.st;
+    if(G.role !== 'host' || !st) return;
+    if(st.undoReq) return;
+    st.undoReq = { seat: seatOf(p.by), name: p.name || '对方' };
+    log((p.name || '对方') + ' 请求悔棋');
+    pushState(); render();
+    return;
+  }
+  if(p.k === 'undoAns'){
+    if(G.role !== 'host') return;
+    resolveUndo(!!p.ok);
     return;
   }
   if(p.k === 'emote'){
@@ -6825,6 +6983,8 @@ function maybeReveal(){
 function humanMove(idx){
   const st = G.st;
   if(!st) { log('先创建或加入房间'); return; }
+  if(st.g !== 'gomoku' && st.g !== 'ttt') return;
+  if(G.seat < 0 || G.seat > 1){ return; }
   if(st.status !== 'playing'){ return; }
   if(G.players.length < 2){ log('等待对手加入…'); return; }
   if(st.turn !== G.role){ return; }
@@ -6843,12 +7003,15 @@ function humanPick(v){
   render();
 }
 function doReset(){
-  const keep = (G.st && G.st.score) || { host: 0, guest: 0 };
+  const old = G.st || {};
+  const keepScore = old.score ? {...old.score} : { host: 0, guest: 0 };
+  const keepSeats = old.seats ? old.seats.slice() : null;
   G.st = freshState(G.game);
-  G.st.score = {...keep};
+  if(G.st.score) G.st.score = keepScore;
+  if(keepSeats && G.st.seats) G.st.seats = keepSeats;
   G.picks = { host: null, guest: null };
-  G.myPick = null;
-  if(G.players.length >= 2) G.st.status = 'playing';
+  G.myPick = null; G.sel = [];
+  if(G.players.length >= needCnt()) G.st.status = 'playing';
   pushState();
   render();
 }
@@ -6867,6 +7030,214 @@ function doUndo(){
       pushState(); render(); return;
     }
   }
+}
+
+/* ---------- 房间链接 / 复制 ---------- */
+const GAME_NAME = { gomoku: '五子棋', ttt: '井字棋', rps: '猜拳', ddz: '斗地主', mj: '麻将' };
+function roomLink(){
+  const base = location.origin + location.pathname;
+  return base + '?g=' + (G.code || '');
+}
+function copyText(txt, okMsg){
+  let ok = false;
+  try{
+    const ta = document.createElement('textarea');
+    ta.value = txt;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none';
+    document.body.appendChild(ta);
+    ta.select();
+    try{ ta.setSelectionRange(0, txt.length); }catch(e){}
+    ok = document.execCommand ? document.execCommand('copy') : false;
+    ta.remove();
+  }catch(e){ ok = false; }
+  if(ok){ toast(okMsg || '已复制', 'ok'); return true; }
+  if(navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext !== false){
+    navigator.clipboard.writeText(txt).then(() => toast(okMsg || '已复制', 'ok')).catch(() => showCopyFallback(txt));
+  } else {
+    showCopyFallback(txt);
+  }
+  return false;
+}
+function overlayParent(){
+  return (G.wrap && (G.wrap.querySelector('.nxg-box') || G.wrap)) || document.body;
+}
+function showCopyFallback(txt){
+  const box = document.createElement('div');
+  box.className = 'nxg-overlay';
+  box.innerHTML = '<div class="nxg-dialog"><h4>复制邀请链接</h4>' +
+    '<p class="nxg-dialog-sub">浏览器拦截了自动复制，链接已全选，按 Ctrl/⌘ + C 即可</p>' +
+    '<input class="nxg-link" id="nxgLinkInput" readonly />' +
+    '<div class="nxg-dialog-act"><button class="nxg-btn pri" id="nxgLinkOk">好了</button></div></div>';
+  overlayParent().appendChild(box);
+  const inp = box.querySelector('#nxgLinkInput');
+  inp.value = txt;
+  inp.focus(); inp.select();
+  box.querySelector('#nxgLinkOk').addEventListener('click', () => box.remove());
+  inp.addEventListener('click', () => inp.select());
+}
+
+/* ---------- 邀请好友（发到消息里的好友/群） ---------- */
+function openInvite(){
+  if(!G.code){ toast('先创建或加入房间', 'err'); return; }
+  if(typeof state === 'undefined' || !state || !state.user){ toast('登录后才能邀请好友', 'err'); return; }
+  const myId = state.user.id;
+  const friends = (state.users || []).filter(u => u.id !== myId);
+  const groups = (state.chatRooms || []).filter(r => r.type === 'group' && Array.isArray(r.members) && r.members.indexOf(myId) >= 0);
+  const item = (kind, id, name, sub) =>
+    '<label class="nxg-inv-item"><input type="checkbox" class="nxg-inv-target" data-kind="' + kind + '" data-id="' + escapeHtml(id) + '" data-name="' + escapeHtml(name) + '" />' +
+    '<span class="t">' + escapeHtml(name) + '</span><span class="k">' + escapeHtml(sub || '') + '</span></label>';
+  const friendHtml = friends.length ? friends.map(u => item('direct', u.id, u.nickname || u.account || '好友', '好友')).join('')
+    : '<div class="nxg-dialog-sub" style="margin:.4em 0">还没有其他成员</div>';
+  const groupHtml = groups.length ? groups.map(r => item('group', r.id, r.name || '群聊', '群聊')).join('')
+    : '<div class="nxg-dialog-sub" style="margin:.4em 0">还没有群聊</div>';
+
+  const box = document.createElement('div');
+  box.className = 'nxg-overlay';
+  box.innerHTML = '<div class="nxg-dialog nxg-inv-box">' +
+    '<h4>邀请好友一起玩</h4>' +
+    '<p class="nxg-dialog-sub">' + escapeHtml(GAME_NAME[G.game] || '联机对战') + ' · 房号 <b>' + escapeHtml(G.code) + '</b>，对方在消息里点链接就能直接进房</p>' +
+    '<div class="nxg-inv-tabs"><button data-tab="all" class="on">全部</button><button data-tab="direct">好友</button><button data-tab="group">群聊</button></div>' +
+    '<div class="nxg-inv-list" id="nxgInvList">' + friendHtml + groupHtml + '</div>' +
+    '<div class="nxg-dialog-act"><button class="nxg-btn pri" id="nxgInvSend">发送邀请</button><button class="nxg-btn" id="nxgInvCancel">取消</button></div>' +
+    '</div>';
+  overlayParent().appendChild(box);
+  const list = box.querySelector('#nxgInvList');
+  box.querySelectorAll('.nxg-inv-tabs button').forEach(b => {
+    b.addEventListener('click', () => {
+      box.querySelectorAll('.nxg-inv-tabs button').forEach(x => x.classList.toggle('on', x === b));
+      const tab = b.dataset.tab;
+      list.querySelectorAll('.nxg-inv-item').forEach(it => {
+        const kind = it.querySelector('input').dataset.kind;
+        it.style.display = (tab === 'all' || tab === kind) ? '' : 'none';
+      });
+    });
+  });
+  box.querySelector('#nxgInvCancel').addEventListener('click', () => box.remove());
+  box.querySelector('#nxgInvSend').addEventListener('click', () => sendInvites(box));
+}
+async function sendInvites(box){
+  const myId = state.user.id;
+  const myName2 = (state.profile && (state.profile.nickname || state.profile.account)) || '同事';
+  const picks = Array.from(box.querySelectorAll('.nxg-inv-target:checked')).map(x => ({ kind: x.dataset.kind, id: x.dataset.id, name: x.dataset.name }));
+  if(!picks.length){ toast('先选好友或群聊', 'err'); return; }
+  const link = roomLink();
+  const text = '【联机邀请】' + (GAME_NAME[G.game] || '联机对战') + '｜房号 ' + G.code + '\n点这里直接进房：' + link;
+  const btn = box.querySelector('#nxgInvSend');
+  btn.disabled = true; btn.textContent = '发送中…';
+  let ok = 0, fail = 0;
+  for(const t of picks){
+    let roomId = t.id;
+    if(t.kind === 'direct'){
+      let room = (state.chatRooms || []).find(r => r.type === 'direct' && Array.isArray(r.members) && r.members.indexOf(myId) >= 0 && r.members.indexOf(t.id) >= 0);
+      if(!room){
+        const res = await sb.from('chat_rooms').insert({ type: 'direct', name: myName2 + '与' + t.name, members: [myId, t.id] }).select().single();
+        if(res.error){ fail++; continue; }
+        room = res.data;
+        state.chatRooms.push(room);
+      }
+      roomId = room.id;
+    }
+    const r2 = await sb.from('chat_messages').insert({
+      room_id: roomId, sender_id: myId, sender_name: myName2,
+      content: text, is_recalled: false, is_edited: false
+    });
+    if(r2.error) fail++; else ok++;
+  }
+  try { if(typeof renderIMSidebar === 'function') renderIMSidebar(); } catch(e){}
+  box.remove();
+  if(ok) toast('邀请已发送给 ' + ok + (fail ? (' 个对象，' + fail + ' 个失败') : ' 个对象'), 'ok');
+  else toast('发送失败，请重试', 'err');
+}
+
+/* ---------- 悔棋：需要对方同意 ---------- */
+function requestUndo(){
+  const st = G.st;
+  if(!st){ toast('先开始一局', 'err'); return; }
+  if(st.g !== 'gomoku' && st.g !== 'ttt'){ toast('牌类对局暂不支持悔棋', 'err'); return; }
+  if(st.undoReq){ toast('已有悔棋请求在等待回复', 'err'); return; }
+  if(!st.board.some(v => v)){ toast('还没有落子', 'err'); return; }
+  if(G.players.length < 2){ if(G.role === 'host') doUndo(); else send({ k: 'undo' }); return; }
+  if(G.role === 'host'){
+    st.undoReq = { seat: G.seat, name: myName() };
+    pushState(); render();
+  } else {
+    send({ k: 'undoReq', name: myName() });
+  }
+  log('已发送悔棋请求，等待对方同意');
+  render();
+}
+function resolveUndo(ok){
+  const st = G.st;
+  if(!st || !st.undoReq) return;
+  const who = st.undoReq.name || '对方';
+  st.undoReq = null;
+  if(ok){ log('已同意 ' + who + ' 的悔棋'); doUndo(); }
+  else { log('已拒绝 ' + who + ' 的悔棋'); pushState(); render(); }
+}
+function answerUndo(ok){
+  if(G.role === 'host') resolveUndo(!!ok);
+  else send({ k: 'undoAns', ok: !!ok });
+}
+function renderUndoBar(){
+  const el = byId('nxgUndoBar');
+  if(!el) return;
+  const st = G.st;
+  const r = st && st.undoReq;
+  if(!r || (st.g !== 'gomoku' && st.g !== 'ttt')){ el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  if(r.seat === G.seat){
+    el.innerHTML = '<span>已请求悔棋，等待对方同意…</span>';
+  } else {
+    el.innerHTML = '<span><b>' + escapeHtml(r.name || '对方') + '</b> 请求悔棋</span>' +
+      '<button class="nxg-btn pri" data-undo="1">同意</button><button class="nxg-btn" data-undo="0">拒绝</button>';
+  }
+}
+
+/* ---------- 结束弹窗 ---------- */
+function roleSeat(role){ return role === 'host' ? 0 : 1; }
+function resultInfo(){
+  const st = G.st;
+  if(!st) return null;
+  const done = st.status === 'done' || (st.g === 'rps' && st.status === 'reveal');
+  if(!done) return null;
+  if(st.g === 'ddz'){
+    const iWin = (st.winner === 'landlord') === (G.seat === st.landlord);
+    return { key: 'ddz|' + st.winner + '|' + st.seq, win: iWin, title: iWin ? '你赢了' : '这局输了', sub: st.winner === 'landlord' ? '地主获胜' : '农民获胜' };
+  }
+  if(st.g === 'mj'){
+    if(st.winner === 'draw') return { key: 'mj|draw|' + (st.wall ? st.wall.length : 0), draw: true, title: '流局', sub: '牌墙摸完，没有人胡牌' };
+    const iWin = st.winner === G.seat;
+    return { key: 'mj|' + st.winner + '|' + st.winType, win: iWin, title: iWin ? '你胡了' : '有人胡了', sub: seatName(st.winner) + (st.winType === 'zimo' ? ' 自摸' : ' 点炮胡') };
+  }
+  if(st.g === 'rps'){
+    const w = st.reveal && st.reveal.winner;
+    if(!w) return null;
+    if(w === 'tie') return { key: 'rps|tie|' + (st.score ? st.score.host + '-' + st.score.guest : '0-0'), draw: true, title: '平局', sub: '出拳一样，再来一局' };
+    return { key: 'rps|' + w + '|' + (st.score ? st.score.host + '-' + st.score.guest : '0-0'), win: w === G.role, title: w === G.role ? '你赢了' : '这局输了', sub: '比分 ' + (st.score ? (st.score.host + ' : ' + st.score.guest) : '') };
+  }
+  if(st.winner === 'tie') return { key: G.game + '|tie|' + st.seq, draw: true, title: '平局', sub: '棋盘满了' };
+  const iWin = st.winner === G.role;
+  return { key: G.game + '|' + (st.seq || 0) + '|' + st.winner, win: iWin, title: iWin ? '你赢了' : '这局输了', sub: (iWin ? '你' : seatName(roleSeat(st.winner))) + ' 赢了这一局' };
+}
+function renderResult(){
+  const el = byId('nxgResult');
+  if(!el) return;
+  const info = resultInfo();
+  if(!info || G.resultClosed === info.key){ el.hidden = true; el.innerHTML = ''; el.dataset.key = ''; return; }
+  if(!el.hidden && el.dataset.key === info.key) return;
+  el.dataset.key = info.key;
+  el.hidden = false;
+  el.innerHTML = '<div class="nxg-dialog">' +
+    '<div class="nxg-res-emoji">' + (info.draw ? '🤝' : info.win ? '🏆' : '💤') + '</div>' +
+    '<h3>' + info.title + '</h3>' +
+    '<p class="nxg-dialog-sub">' + escapeHtml(info.sub || '') + '</p>' +
+    '<div class="nxg-dialog-act">' +
+    '<button class="nxg-btn pri" data-res="again">再来一局</button>' +
+    '<button class="nxg-btn" data-res="quit">结束并退出</button>' +
+    '<button class="nxg-btn ghost" data-res="close">关闭</button>' +
+    '</div></div>';
+  beep(info.win ? 900 : 320, 0.16, 'sine');
 }
 
 /* ---------- 渲染：通用 ---------- */
@@ -6898,7 +7269,20 @@ function statusInfo(){
   if(!G.code) return { txt: '创建房间或输入房号，和同事来一局', tag: '未连接' };
   if(G.connecting) return { txt: '正在连接房间 ' + G.code + ' …', tag: '连接中' };
   if(!st) return { txt: '等待房间状态…', tag: G.code };
-  if(G.players.length < 2) return { txt: '等待对手加入，把房间码 <b>' + G.code + '</b> 发给同事', tag: '等待中' };
+  const N = needCnt();
+  if(G.players.length < N) return { txt: '等待玩家加入（' + G.players.length + '/' + N + '），房号 <b>' + G.code + '</b>', tag: '等待中' };
+  if(st.g === 'ddz'){
+    if(st.status === 'done') return { txt: st.winner === 'landlord' ? '地主获胜' : '农民获胜', tag: '结束' };
+    if(st.phase === 'bid') return { txt: st.bidSeat === G.seat ? '<b>轮到你叫地主</b>' : '叫地主阶段 · ' + escapeHtml(seatName(st.bidSeat)), tag: '叫地主' };
+    if(st.turn === G.seat) return { txt: st.last ? '<b>轮到你出牌</b>（要压过桌面）' : '<b>轮到你出牌</b>', tag: '你的回合' };
+    return { txt: '等待 ' + escapeHtml(seatName(st.turn)) + ' 出牌…', tag: '对方回合' };
+  }
+  if(st.g === 'mj'){
+    if(st.status === 'done') return { txt: st.winner === 'draw' ? '流局' : escapeHtml(seatName(st.winner)) + ' 胡牌', tag: '结束' };
+    if(st.claim) return { txt: (st.claim.opts[G.seat] || []).length ? '<b>可以碰/杠/胡</b>' : '有人要操作…', tag: '响应中' };
+    if(st.turn === G.seat) return { txt: '<b>轮到你打牌</b>', tag: '你的回合' };
+    return { txt: '等待 ' + escapeHtml(seatName(st.turn)) + ' 打牌…', tag: '对方回合' };
+  }
   if(st.status === 'done'){
     if(st.winner === 'tie') return { txt: '平局，再来一局？', tag: '结束' };
     return { txt: st.winner === G.role ? '🎉 你赢了！' : '这局对手赢了', tag: '结束' };
@@ -6914,10 +7298,16 @@ function statusInfo(){
 
 function render(){
   if(!G.wrap) return;
+  if(G.st && (G.st.g === 'ddz' || G.st.g === 'mj') && G.sel && G.sel.length){
+    const own = (G.st.hands && G.st.hands[G.seat]) || [];
+    G.sel = G.sel.filter(c => own.indexOf(c) >= 0);
+  }
+  renderUndoBar();
+  renderResult();
   const chip = byId('nxgChip');
   if(chip){ chip.classList.toggle('on', !!G.code); if(G.code) byId('nxgCode').textContent = G.code; }
   document.querySelectorAll('#nxgGames button').forEach(b => b.classList.toggle('on', b.dataset.g === G.game));
-  const nameMap = { gomoku: '五子棋', ttt: '井字棋', rps: '猜拳' };
+  const nameMap = { gomoku: '五子棋', ttt: '井字棋', rps: '猜拳', ddz: '斗地主', mj: '麻将' };
   const gname = byId('nxgGameName'); if(gname) gname.textContent = nameMap[G.game] || '';
   const si = statusInfo();
   const stEl = byId('nxgStatus');
@@ -6928,16 +7318,32 @@ function render(){
   if(pl){
     const st = G.st || {};
     const rows = [];
-    for(let i = 0; i < 2; i++){
+    const N = needCnt();
+    for(let i = 0; i < N; i++){
       const p = G.players[i];
-      const role = i === 0 ? 'host' : 'guest';
       const isMe = p && p.pid === peerId;
-      const turnNow = st.status === 'playing' && st.turn === role;
+      let turnNow = false;
+      if(st.status === 'playing'){
+        turnNow = (typeof st.turn === 'number') ? st.turn === i : st.turn === (i === 0 ? 'host' : 'guest');
+      }
+      let tag = i === 0 ? '房主' : '对手';
+      if(st.g === 'ddz' && st.hands){
+        if(st.landlord === i) tag = '地主';
+        else if(st.landlord >= 0) tag = '农民';
+        else if(st.phase === 'bid') tag = (st.bids && st.bids[i]) || (st.bidSeat === i ? '叫地主' : '等待');
+      } else if(st.g === 'mj' && st.hands){
+        tag = (i === st.dealer) ? '庄家' : '闲家';
+      }
+      let extra = '';
+      if((st.g === 'ddz' || st.g === 'mj') && st.hands){
+        extra = '<span class="ct">' + ((st.hands[i] || []).length) + '张</span>';
+        if(st.seats && st.seats[i]) extra += '<span class="ct">' + (st.seats[i] > 0 ? '+' : '') + st.seats[i] + '分</span>';
+      }
       if(p){
-        rows.push('<div class="nxg-pl ' + (role === 'guest' ? 'g ' : '') + (turnNow ? 'turn' : '') + '">' +
+        rows.push('<div class="nxg-pl ' + (i > 0 ? 'g ' : '') + (turnNow ? 'turn' : '') + '">' +
           '<div class="av">' + escapeHtml((p.name || '玩').slice(0,1)) + '</div>' +
-          '<div class="nm">' + escapeHtml(p.name) + (isMe ? '（你）' : '') + '</div>' +
-          '<div class="tg">' + (role === 'host' ? '房主' : '对手') + '</div></div>');
+          '<div class="nm">' + escapeHtml(p.name) + (isMe ? '（你）' : '') + extra + '</div>' +
+          '<div class="tg">' + tag + '</div></div>');
       } else {
         rows.push('<div class="nxg-pl empty"><div class="av">?</div><div class="nm">等待加入…</div><div class="tg">-' + '</div></div>');
       }
@@ -6948,8 +7354,14 @@ function render(){
   /* 比分 */
   const sc = byId('nxgScore');
   if(sc){
-    const s = (G.st && G.st.score) || { host: 0, guest: 0 };
-    sc.innerHTML = '你 <b>' + s.host + '</b> : <b>' + s.guest + '</b> 对方';
+    const st2 = G.st || {};
+    if(st2.g === 'ddz' || st2.g === 'mj'){
+      const mine = (st2.seats && st2.seats[G.seat]) || 0;
+      sc.innerHTML = '房号 <b>' + (G.code || '----') + '</b> · 累计 <b>' + (mine > 0 ? '+' : '') + mine + '</b> 分';
+    } else {
+      const sm = st2.score || { host: 0, guest: 0 };
+      sc.innerHTML = '你 <b>' + sm.host + '</b> : <b>' + sm.guest + '</b> 对方';
+    }
   }
 
   renderBoard();
@@ -6965,9 +7377,12 @@ function renderBoard(){
 function drawBoard(){
   const wrap = byId('nxgBoard');
   if(!wrap) return;
+  wrap.classList.toggle('pg-full', G.game === 'ddz' || G.game === 'mj');
   const st = G.st;
   if(G.game === 'gomoku') drawGomoku(wrap, st);
   else if(G.game === 'ttt') drawTTT(wrap, st);
+  else if(G.game === 'ddz') drawDdz(wrap, st);
+  else if(G.game === 'mj') drawMj(wrap, st);
   else drawRPS(wrap, st);
 }
 
@@ -7139,13 +7554,16 @@ function drawRPS(wrap, st){
 /* ---------- 交互 ---------- */
 function switchGame(g, remote){
   if(!remote && G.role === 'guest' && G.code){ send({ k: 'game', g }); }
+  const prev = G.game;
   G.game = g;
-  G.hover = -1; G.myPick = null;
+  G.hover = -1; G.myPick = null; G.sel = [];
   if(G.role === 'host' || !G.code){
-    const keep = (G.st && G.st.score) || { host: 0, guest: 0 };
+    const keep = (prev === g && G.st && G.st.score) ? G.st.score : { host: 0, guest: 0 };
+    const keepSeats = (prev === g && G.st && G.st.seats) ? G.st.seats.slice() : null;
     G.st = freshState(g);
-    G.st.score = keep;
-    if(G.players.length >= 2 && G.code) G.st.status = 'playing';
+    if(G.st.score) G.st.score = keep;
+    if(keepSeats && G.st.seats) G.st.seats = keepSeats;
+    if(G.players.length >= needCnt() && G.code) G.st.status = 'playing';
     if(G.code) pushState();
   }
   G.picks = { host: null, guest: null };
@@ -7184,7 +7602,7 @@ function build(){
   <div class="nxg-box">
     <div class="nxg-top">
       <div class="nxg-brand"><span class="nxg-dot"></span>联机对战<b id="nxgGameName">五子棋</b></div>
-      <div class="nxg-chip" id="nxgChip">房间 <b id="nxgCode">----</b><button id="nxgCopy" title="复制邀请链接">复制邀请</button></div>
+      <div class="nxg-chip" id="nxgChip">房间 <b id="nxgCode">----</b><button id="nxgCopy" title="复制邀请链接">复制邀请</button><button id="nxgInvite" title="发送到消息里的好友或群">邀请好友</button></div>
       <div class="nxg-top-right">
         <button class="nxg-ico" id="nxgSnd" title="音效开关">🔊</button>
         <button class="nxg-ico" id="nxgClose" title="关闭">✕</button>
@@ -7197,6 +7615,8 @@ function build(){
           <button data-g="gomoku"><span>⚫</span>五子棋</button>
           <button data-g="ttt"><span>✕</span>井字棋</button>
           <button data-g="rps"><span>✊</span>猜拳</button>
+          <button data-g="ddz"><span>🃏</span>斗地主</button>
+          <button data-g="mj"><span>🀄</span>麻将</button>
         </div>
         <div class="nxg-lbl">房间</div>
         <div class="nxg-roomrow">
@@ -7228,6 +7648,32 @@ function build(){
   </div>`;
   document.body.appendChild(div);
   G.wrap = div;
+  const midWrap = byId('nxgBoardWrap');
+  if(midWrap){
+    midWrap.insertAdjacentHTML('beforeend', '<div id="nxgUndoBar" class="nxg-undobar" hidden></div><div id="nxgResult" class="nxg-overlay" hidden></div>');
+    byId('nxgUndoBar').addEventListener('click', e => {
+      const b = e.target.closest('[data-undo]');
+      if(!b) return;
+      answerUndo(b.dataset.undo === '1');
+    });
+    byId('nxgResult').addEventListener('click', e => {
+      const b = e.target.closest('[data-res]');
+      if(!b) return;
+      const el = byId('nxgResult');
+      if(b.dataset.res === 'again'){
+        G.resultClosed = el.dataset.key;
+        el.hidden = true; el.innerHTML = '';
+        if(G.role === 'host') doReset(); else send({ k: 'reset' });
+      } else if(b.dataset.res === 'quit'){
+        el.hidden = true; el.innerHTML = '';
+        leaveRoom();
+        closePanel();
+      } else {
+        G.resultClosed = el.dataset.key;
+        el.hidden = true; el.innerHTML = '';
+      }
+    });
+  }
 
   byId('nxgClose').addEventListener('click', closePanel);
   byId('nxgCreate').addEventListener('click', () => {
@@ -7242,12 +7688,10 @@ function build(){
   });
   byId('nxgCodeInput').addEventListener('keydown', e => { if(e.key === 'Enter') byId('nxgJoin').click(); });
   byId('nxgCopy').addEventListener('click', () => {
-    if(!G.code) return;
-    const link = location.origin + location.pathname + '?g=' + G.code;
-    const done = () => toast('邀请链接已复制', 'ok');
-    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(link).then(done).catch(() => toast(link, 'ok')); }
-    else toast(link, 'ok');
+    if(!G.code){ toast('先创建房间', 'err'); return; }
+    copyText(roomLink(), '邀请链接已复制');
   });
+  byId('nxgInvite').addEventListener('click', openInvite);
   byId('nxgSnd').addEventListener('click', () => {
     G.snd = !G.snd;
     try { localStorage.setItem('nxg_snd', G.snd ? '1' : '0'); } catch(e){}
@@ -7266,14 +7710,13 @@ function build(){
       if(G.ch) send({ k: 'emote', e, name: myName() });
     });
   });
-  byId('nxgUndo').addEventListener('click', () => {
-    if(G.role === 'host') doUndo(); else send({ k: 'undo' });
-  });
+  byId('nxgUndo').addEventListener('click', requestUndo);
   byId('nxgReset').addEventListener('click', () => {
     if(G.role === 'host') doReset(); else send({ k: 'reset' });
   });
   byId('nxgLeave').addEventListener('click', leaveRoom);
 
+  bindTableEvents();
   document.addEventListener('keydown', e => {
     if(e.key === 'Escape' && G.opened) closePanel();
   });
@@ -7314,11 +7757,616 @@ function boot(){
   }
 }
 
+/* ---------- 牌局引擎与界面（斗地主 / 麻将） ---------- */
+/* ================= 斗地主 ================= */
+const DDZ = (function(){
+  const RT = {3:'3',4:'4',5:'5',6:'6',7:'7',8:'8',9:'9',10:'10',11:'J',12:'Q',13:'K',14:'A',15:'2',16:'w',17:'W'};
+  const rank = c => Math.floor(c/10);
+  const suit = c => c % 10;
+  function deck(){
+    const d = [];
+    for(let r=3;r<=15;r++) for(let s=0;s<4;s++) d.push(r*10+s);
+    d.push(160); d.push(170);
+    return d;
+  }
+  function shuffle(a){
+    for(let i=a.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
+    return a;
+  }
+  const byDesc = (a,b) => rank(b)-rank(a) || suit(a)-suit(b);
+  function deal(){
+    const d = shuffle(deck());
+    const hands = [d.slice(0,17).sort(byDesc), d.slice(17,34).sort(byDesc), d.slice(34,51).sort(byDesc)];
+    const bottom = d.slice(51).sort(byDesc);
+    return { hands, bottom };
+  }
+  function analyze(cards){
+    const n = cards.length; if(!n) return null;
+    const rs = cards.map(rank).sort((a,b)=>a-b);
+    const cnt = new Map();
+    rs.forEach(r => cnt.set(r, (cnt.get(r)||0)+1));
+    const groups = [...cnt.entries()].map(([r,c]) => ({r,c})).sort((a,b)=>a.r-b.r);
+    const ranks = groups.map(g=>g.r);
+    const counts = groups.map(g=>g.c);
+    const cons = arr => arr.every((v,i)=> i===0 || v === arr[i-1]+1);
+    const byCount = c => groups.filter(g=>g.c===c).map(g=>g.r).sort((a,b)=>a-b);
+    const top = ranks[ranks.length-1];
+
+    if(n===2 && ranks.length===2 && ranks[0]===16 && ranks[1]===17) return {t:'rocket', len:0, main:100};
+    if(n===4 && groups.length===1) return {t:'bomb', len:0, main:ranks[0]};
+    if(n===1) return {t:'single', len:1, main:ranks[0]};
+    if(n===2 && groups.length===1) return {t:'pair', len:2, main:ranks[0]};
+    if(n===3 && groups.length===1) return {t:'trio', len:3, main:ranks[0]};
+    if(n===4 && groups.length===2 && Math.max(...counts)===3) return {t:'trio1', len:4, main:byCount(3)[0]};
+    if(n===5 && groups.length===2 && Math.max(...counts)===3 && byCount(2).length===1) return {t:'trio2', len:5, main:byCount(3)[0]};
+    if(n>=5 && groups.length===n && cons(ranks) && top<=14) return {t:'straight', len:n, main:top};
+    if(n>=6 && n%2===0 && groups.length===n/2 && counts.every(c=>c===2) && cons(ranks) && top<=14) return {t:'spair', len:n, main:top};
+    if(n>=6 && n%3===0 && groups.length===n/3 && counts.every(c=>c===3) && cons(ranks) && top<=14) return {t:'plane', len:n, main:top};
+
+    /* 四带二 */
+    const quads = byCount(4);
+    if(n===6 && quads.length===1) return {t:'four2', len:6, main:quads[0]};
+    if(n===8 && quads.length===1 && byCount(2).length===2) return {t:'four2p', len:8, main:quads[0]};
+
+    /* 飞机带翅膀：连续三张 + 同数量单/对 */
+    const trios = byCount(3);
+    if(trios.length>=2 && n%4===0 || n%5===0){
+      for(let s=0;s<trios.length;s++){
+        const run=[trios[s]];
+        for(let k=s+1;k<trios.length;k++){ if(trios[k]===trios[k-1]+1) run.push(trios[k]); else break; }
+        for(let L=run.length; L>=2; L--){
+          const t = run[L-1];
+          if(t>14) continue;
+          if(n===L*4) return {t:'plane1', len:n, main:t};
+          if(n===L*5) return {t:'plane2', len:n, main:t};
+        }
+      }
+    }
+    return null;
+  }
+  function beats(a, b){
+    if(!a) return false;
+    if(!b) return true;
+    if(a.t==='rocket') return true;
+    if(b.t==='rocket') return false;
+    if(a.t==='bomb'){ return b.t==='bomb' ? a.main>b.main : true; }
+    if(b.t==='bomb') return false;
+    return a.t===b.t && a.len===b.len && a.main>b.main;
+  }
+  function sortHand(h){ return h.slice().sort(byDesc); }
+  return { rank, suit, RT, deck, deal, analyze, beats, sortHand };
+})();
+
+/* ================= 麻将（简化：万条筒 108 张，碰/杠/胡，无吃） ================= */
+const MJ = (function(){
+  function wall(){
+    const w=[];
+    for(let i=0;i<27;i++) for(let k=0;k<4;k++) w.push(i);
+    for(let i=w.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [w[i],w[j]]=[w[j],w[i]]; }
+    return w;
+  }
+  const suitOf = t => Math.floor(t/9);
+  const numOf  = t => t%9 + 1;
+  function canAllSets(cnt){
+    let i=0; while(i<27 && cnt[i]===0) i++;
+    if(i===27) return true;
+    if(cnt[i]>=3){
+      cnt[i]-=3;
+      if(canAllSets(cnt)){ cnt[i]+=3; return true; }
+      cnt[i]+=3;
+    }
+    if(i%9<=6 && i+2<27 && suitOf(i)===suitOf(i+2) && cnt[i+1]>0 && cnt[i+2]>0){
+      cnt[i]--; cnt[i+1]--; cnt[i+2]--;
+      if(canAllSets(cnt)){ cnt[i]++; cnt[i+1]++; cnt[i+2]++; return true; }
+      cnt[i]++; cnt[i+1]++; cnt[i+2]++;
+    }
+    return false;
+  }
+  function isWin(hand){
+    if(hand.length % 3 !== 2) return false;
+    const cnt = new Array(27).fill(0);
+    hand.forEach(t=>cnt[t]++);
+    /* 七对 */
+    if(hand.length === 14){
+      let pairs = 0, okSeven = true;
+      for(let i=0;i<27;i++){
+        if(cnt[i] === 0) continue;
+        if(cnt[i] === 2 || cnt[i] === 4) pairs += cnt[i]/2;
+        else { okSeven = false; break; }
+      }
+      if(okSeven && pairs === 7) return true;
+    }
+    for(let i=0;i<27;i++){
+      if(cnt[i]>=2){
+        cnt[i]-=2;
+        if(canAllSets(cnt)){ cnt[i]+=2; return true; }
+        cnt[i]+=2;
+      }
+    }
+    return false;
+  }
+  return { wall, isWin, suitOf, numOf, canAllSets };
+})();
+
+
+/* ===================== v11：多人牌局（斗地主 / 麻将） ===================== */
+const NEED = { gomoku:2, ttt:2, rps:2, ddz:3, mj:4 };
+const needCnt = () => NEED[G.game] || 2;
+const seatOf = pid => (G.players || []).findIndex(p => p.pid === pid);
+const seatName = i => ((G.players[i] && G.players[i].name) || (i === 0 ? '房主' : '空位'));
+G.seat = 0;
+G.sel = [];
+G.claimTimer = null;
+G.ddzHint = null;
+
+/* ---------------- 斗地主：建局 / 发牌 ---------------- */
+function newDdz(){
+  const d = DDZ.deal();
+  return {
+    g:'ddz', status:'waiting', phase:'bid',
+    hands: d.hands, bottom: d.bottom,
+    landlord: -1, bidSeat: 0, bids: [null, null, null],
+    turn: -1, last: null, passCount: 0, plays: [null, null, null],
+    winner: null, seats: [0, 0, 0]
+  };
+}
+
+/* ---------------- 麻将：建局 / 发牌 ---------------- */
+function newMj(){
+  const w = MJ.wall();
+  const hands = [[], [], [], []];
+  for(let i = 0; i < 4; i++) for(let k = 0; k < 13; k++) hands[i].push(w.pop());
+  hands.forEach(h => h.sort((a, b) => a - b));
+  const dealer = 0;
+  const first = w.pop();
+  hands[dealer].push(first);
+  hands[dealer].sort((a, b) => a - b);
+  return {
+    g:'mj', status:'waiting',
+    wall: w, hands, melds: [[], [], [], []], discards: [[], [], [], []],
+    dealer, turn: dealer, drawn: first, lastDiscard: null, claim: null,
+    winner: null, winType: null, seats: [0, 0, 0, 0]
+  };
+}
+
+/* ---------------- 统一动作入口（host 权威） ---------------- */
+function applyAct(seat, a){
+  if(!a || !G.st || seat < 0 || seat >= needCnt()) return;
+  if(G.st.g === 'ddz') ddzAct(seat, a);
+  else if(G.st.g === 'mj') mjAct(seat, a);
+  pushState();
+  render();
+}
+
+/* ---------------- 斗地主动作 ---------------- */
+function ddzAct(seat, a){
+  const st = G.st;
+  if(!st || st.g !== 'ddz' || st.status !== 'playing') return;
+
+  if(a.do === 'bid'){
+    if(st.phase !== 'bid' || st.bidSeat !== seat) return;
+    st.bids[seat] = a.take ? '抢' : '不抢';
+    if(a.take) st.landlord = seat;
+    if(seat < needCnt() - 1){
+      st.bidSeat = seat + 1;
+    } else if(st.landlord < 0){
+      log('三家都不叫，重新发牌');
+      const fresh = newDdz();
+      fresh.status = 'playing';
+      G.st = fresh;
+    } else {
+      const L = st.landlord;
+      st.hands[L] = st.hands[L].concat(st.bottom);
+      st.hands[L].sort((x, y) => DDZ.rank(y) - DDZ.rank(x) || DDZ.suit(x) - DDZ.suit(y));
+      st.phase = 'play';
+      st.turn = L;
+      st.plays = [null, null, null];
+      st.last = null; st.passCount = 0;
+      log(seatName(L) + ' 成为地主');
+    }
+    return;
+  }
+
+  if(a.do === 'play'){
+    if(st.phase !== 'play' || st.turn !== seat) return;
+    const cards = (a.cards || []).filter(c => st.hands[seat].indexOf(c) >= 0);
+    if(!cards.length || cards.length !== (a.cards || []).length) return;
+    const combo = DDZ.analyze(cards);
+    if(!combo) return;
+    if(st.last && st.last.seat !== seat && !DDZ.beats(combo, st.last.combo)) return;
+    st.hands[seat] = st.hands[seat].filter(c => cards.indexOf(c) < 0);
+    st.plays[seat] = { cards: cards.slice(), combo };
+    st.last = { seat, combo, cards: cards.slice() };
+    st.passCount = 0;
+    if(!st.hands[seat].length){
+      st.status = 'done';
+      st.winner = seat === st.landlord ? 'landlord' : 'farmer';
+      const L2 = st.landlord;
+      for(let i = 0; i < needCnt(); i++){
+        if(i === L2) st.seats[i] += (st.winner === 'landlord' ? 2 : -2);
+        else st.seats[i] += (st.winner === 'landlord' ? -1 : 1);
+      }
+      log(seatName(seat) + ' 出完了，' + (st.winner === 'landlord' ? '地主赢' : '农民赢'));
+      beep(st.winner === 'landlord' && seat === G.seat ? 880 : 520, 0.18, 'sine');
+      return;
+    }
+    st.turn = (seat + 1) % needCnt();
+    return;
+  }
+
+  if(a.do === 'pass'){
+    if(st.phase !== 'play' || st.turn !== seat || !st.last) return;
+    if(st.last.seat === seat) return;
+    st.plays[seat] = 'pass';
+    st.passCount++;
+    if(st.passCount >= needCnt() - 1){
+      st.turn = st.last.seat;
+      st.last = null;
+      st.passCount = 0;
+      st.plays = st.plays.map((p, i) => i === st.turn ? p : null);
+    } else {
+      st.turn = (seat + 1) % needCnt();
+    }
+    return;
+  }
+}
+
+/* ---------------- 麻将动作 ---------------- */
+function mjNext(seat){ return (seat + 1) % needCnt(); }
+
+function mjDrawTo(seat){
+  const st = G.st;
+  if(!st.wall.length){
+    st.status = 'done'; st.winner = 'draw';
+    log('牌墙摸完，流局');
+    return false;
+  }
+  const t = st.wall.pop();
+  st.hands[seat].push(t);
+  st.hands[seat].sort((a, b) => a - b);
+  st.drawn = t;
+  if(MJ.isWin(st.hands[seat])){
+    st.status = 'done'; st.winner = seat; st.winType = 'zimo';
+    st.seats[seat] = (st.seats[seat] || 0) + 3;
+    for(let i = 0; i < 4; i++) if(i !== seat) st.seats[i] = (st.seats[i] || 0) - 1;
+    log(seatName(seat) + ' 自摸');
+    beep(seat === G.seat ? 900 : 420, 0.2, 'sine');
+    return false;
+  }
+  st.turn = seat;
+  return true;
+}
+
+function mjOptionsFor(st, seat, tile){
+  const hand = st.hands[seat];
+  const cnt = hand.filter(t => t === tile).length;
+  const opts = [];
+  if(MJ.isWin(hand.concat([tile]))) opts.push('hu');
+  if(cnt >= 3 && st.wall.length) opts.push('gang');
+  if(cnt >= 2) opts.push('peng');
+  return opts;
+}
+
+function mjAfterDiscard(seat){
+  const st = G.st;
+  const opts = {};
+  let any = false;
+  for(let i = 0; i < needCnt(); i++){
+    if(i === seat) continue;
+    const o = mjOptionsFor(st, i, st.lastDiscard.tile);
+    if(o.length){ opts[i] = o; any = true; }
+  }
+  if(!any){ st.claim = null; mjAdvance(seat); return; }
+  st.claim = { tile: st.lastDiscard.tile, from: seat, opts, resp: {}, ts: Date.now() };
+  if(G.role === 'host'){
+    if(G.claimTimer) clearTimeout(G.claimTimer);
+    G.claimTimer = setTimeout(() => { if(G.st && G.st.claim) mjResolveClaim(); }, 2600);
+  }
+}
+
+function mjAdvance(fromSeat){
+  const st = G.st;
+  if(st.status !== 'playing') return;
+  const next = mjNext(fromSeat);
+  mjDrawTo(next);
+}
+
+function mjResolveClaim(){
+  const st = G.st;
+  if(!st || !st.claim) return;
+  if(G.claimTimer){ clearTimeout(G.claimTimer); G.claimTimer = null; }
+  const c = st.claim;
+  const order = ['hu', 'gang', 'peng'];
+  let pick = null, choice = null;
+  for(const kind of order){
+    for(let d = 1; d <= 3 && !pick; d++){
+      const s = (c.from + d) % needCnt();
+      if((c.opts[s] || []).indexOf(kind) >= 0 && c.resp[s] === kind){ pick = s; choice = kind; }
+    }
+    if(pick !== null) break;
+  }
+  st.claim = null;
+  if(pick === null){
+    mjAdvance(c.from);
+    return;
+  }
+  const tile = c.tile;
+  if(choice === 'hu'){
+    st.status = 'done'; st.winner = pick; st.winType = 'dianpao';
+    st.seats[pick] = (st.seats[pick] || 0) + 2;
+    st.seats[c.from] = (st.seats[c.from] || 0) - 2;
+    log(seatName(pick) + ' 胡了（' + seatName(c.from) + ' 点炮）');
+    beep(pick === G.seat ? 900 : 420, 0.2, 'sine');
+    return;
+  }
+  if(choice === 'gang'){
+    const h = st.hands[pick];
+    for(let k = 0; k < 3; k++) h.splice(h.indexOf(tile), 1);
+    st.melds[pick].push({ type:'gang', tiles:[tile, tile, tile, tile], from: c.from });
+    if(!mjDrawTo(pick)) return;
+    st.turn = pick;
+    return;
+  }
+  /* 碰 */
+  const h = st.hands[pick];
+  for(let k = 0; k < 2; k++) h.splice(h.indexOf(tile), 1);
+  st.melds[pick].push({ type:'peng', tiles:[tile, tile, tile], from: c.from });
+  st.turn = pick;
+}
+
+function mjAct(seat, a){
+  const st = G.st;
+  if(!st || st.g !== 'mj' || st.status !== 'playing') return;
+
+  if(a.do === 'discard'){
+    if(st.claim) return;
+    if(st.turn !== seat) return;
+    const idx = st.hands[seat].indexOf(a.tile);
+    if(idx < 0) return;
+    st.hands[seat].splice(idx, 1);
+    st.discards[seat].push(a.tile);
+    st.lastDiscard = { tile: a.tile, seat };
+    st.drawn = -1;
+    mjAfterDiscard(seat);
+    return;
+  }
+
+  if(a.do === 'claim'){
+    if(!st.claim) return;
+    if((st.claim.opts[seat] || []).indexOf(a.choice) < 0) return;
+    st.claim.resp[seat] = a.choice;
+    const waiting = Object.keys(st.claim.opts).some(k => st.claim.resp[k] === undefined);
+    if(!waiting && G.role === 'host') mjResolveClaim();
+    return;
+  }
+}
+
+/* ---------------- 渲染：卡牌 ---------------- */
+const DDZ_SUITS = ['♠', '♥', '♣', '♦'];
+function ddzCardHtml(c, opts){
+  const r = DDZ.rank(c), s = DDZ.suit(c);
+  const o = opts || {};
+  const red = (s === 1 || s === 3);
+  let face, sub, cls = red ? 'red' : '';
+  if(r >= 16){ face = '王'; sub = r === 16 ? '小' : '大'; cls = r === 16 ? 'jk-s' : 'jk-b'; }
+  else { face = DDZ.RT[r]; sub = DDZ_SUITS[s]; }
+  const sel = o.sel ? ' sel' : '';
+  const dim = o.dim ? ' dim' : '';
+  const back = o.back ? ' back' : '';
+  if(back) return '<div class="ddz-card back"></div>';
+  return '<div class="ddz-card ' + cls + sel + dim + '"' + (o.click ? ' data-c="' + c + '"' : '') + '>' +
+    '<b>' + face + '</b><i>' + (r >= 16 ? sub : sub) + '</i></div>';
+}
+
+/* ---------------- 渲染：斗地主 ---------------- */
+function drawDdz(wrap, st){
+  const me = G.seat;
+  if(!st){ wrap.innerHTML = '<div class="pg-wait">发牌中…</div>'; return; }
+  const n = needCnt();
+  const hand = (st.hands && st.hands[me]) || [];
+  const selSet = G.sel || [];
+  const others = [];
+  for(let d = 1; d < n; d++) others.push((me + d) % n);
+
+  let html = '<div class="ddz">';
+  /* 对手 */
+  html += '<div class="ddz-others">';
+  others.forEach((s, i) => {
+    const cnt = (st.hands[s] || []).length;
+    const isL = st.landlord === s;
+    const tag = st.phase === 'bid' ? (st.bids[s] || '考虑中') : (isL ? '地主' : '农民');
+    const play = st.plays[s];
+    let playHtml = '';
+    if(play === 'pass') playHtml = '<span class="ddz-pass">不要</span>';
+    else if(play && play.cards) playHtml = play.cards.map(c => ddzCardHtml(c, {})).join('');
+    html += '<div class="ddz-op' + (st.turn === s ? ' turn' : '') + '">' +
+      '<div class="ddz-oph"><span class="nm">' + escapeHtml(seatName(s)) + '</span>' +
+      '<span class="tag' + (isL ? ' lord' : '') + '">' + tag + '</span>' +
+      '<span class="cnt">' + cnt + ' 张</span></div>' +
+      '<div class="ddz-opplay">' + playHtml + '</div></div>';
+  });
+  html += '</div>';
+
+  /* 桌面 */
+  html += '<div class="ddz-table">';
+  if(st.phase === 'bid'){
+    html += '<div class="ddz-bidinfo">叫地主阶段 · ' + escapeHtml(seatName(st.bidSeat)) + ' 正在决定</div>';
+  } else if(st.last && st.last.cards){
+    html += '<div class="ddz-last"><span class="who">' + escapeHtml(seatName(st.last.seat)) + ' 出</span>' +
+      '<div class="cards">' + st.last.cards.map(c => ddzCardHtml(c, {})).join('') + '</div></div>';
+  } else {
+    html += '<div class="ddz-bidinfo">' + (st.status === 'done' ? '本局结束' : '新一轮，自由出牌') + '</div>';
+  }
+  if(st.status === 'done'){
+    html += '<div class="ddz-result">' + (st.winner === 'landlord' ? '地主获胜' : '农民获胜') + '</div>';
+  }
+  html += '</div>';
+
+  /* 我的手牌 */
+  html += '<div class="ddz-mine">';
+  html += '<div class="ddz-hand">' + hand.map(c => ddzCardHtml(c, { sel: selSet.indexOf(c) >= 0, click: true })).join('') + '</div>';
+  html += '<div class="ddz-act" id="ddzAct">';
+  const myTurn = st.turn === me && st.status === 'playing';
+  if(st.phase === 'bid'){
+    if(st.bidSeat === me && st.status === 'playing'){
+      html += '<button class="nxg-btn pri" data-act="bid:1">抢地主</button><button class="nxg-btn" data-act="bid:0">不抢</button>';
+    } else {
+      html += '<span class="ddz-hint">等待 ' + escapeHtml(seatName(st.bidSeat)) + ' 叫地主…</span>';
+    }
+  } else if(st.status === 'playing'){
+    if(myTurn){
+      html += '<button class="nxg-btn" data-act="pass"' + (st.last && st.last.seat !== me ? '' : ' disabled') + '>不要</button>';
+      html += '<button class="nxg-btn pri" data-act="play">出牌</button>';
+    } else {
+      html += '<span class="ddz-hint">等待 ' + escapeHtml(seatName(st.turn)) + ' 出牌…</span>';
+    }
+  } else if(st.status === 'done'){
+    html += '<button class="nxg-btn pri" data-act="again">再来一局</button>';
+  }
+  html += '</div></div></div>';
+  wrap.innerHTML = html;
+}
+
+/* ---------------- 渲染：麻将 ---------------- */
+function mjTileHtml(t, cls){
+  const s = MJ.suitOf(t), num = MJ.numOf(t);
+  const txt = ['万', '条', '筒'][s];
+  const color = ['#f87171', '#34d399', '#60a5fa'][s];
+  return '<div class="mj-tile ' + (cls || '') + '" data-t="' + t + '" style="--tc:' + color + '"><b>' + num + '</b><i>' + txt + '</i></div>';
+}
+function mjMeldsHtml(melds){
+  if(!melds || !melds.length) return '';
+  return melds.map(m => '<div class="mj-meld">' + m.tiles.map(t => mjTileHtml(t, 'sm')).join('') + '</div>').join('');
+}
+function drawMj(wrap, st){
+  const me = G.seat;
+  if(!st){ wrap.innerHTML = '<div class="pg-wait">洗牌中…</div>'; return; }
+  const n = needCnt();
+  const my = st.hands[me] || [];
+  const backs = cnt => Array.from({ length: Math.min(cnt, 13) }, () => '<i></i>').join('');
+  const seatCard = (s, cls, col) => {
+    const cnt = (st.hands[s] || []).length;
+    return '<div class="mj2-side ' + cls + (st.turn === s ? ' turn' : '') + '">' +
+      '<div class="mj2-nm"><span>' + escapeHtml(seatName(s)) + '</span>' + (s === st.dealer ? '<b class="zz">庄</b>' : '') +
+      '<span class="cnt">' + cnt + '</span></div>' +
+      '<div class="mj2-backs' + (col ? ' col' : '') + '">' + backs(cnt) + '</div>' +
+      mjMeldsHtml(st.melds[s]) + '</div>';
+  };
+
+  let html = '<div class="mj2">';
+  html += seatCard((me + 2) % n, 'mj2-top', false);
+  html += seatCard((me + 3) % n, 'mj2-left', true);
+  html += '<div class="mj2-center"><div class="mj2-river">';
+  const last = st.lastDiscard;
+  [((me + 3) % n), ((me + 2) % n), me, ((me + 1) % n)].forEach(s => {
+    const ds = st.discards[s] || [];
+    html += '<div class="mj2-cell' + (last && last.seat === s ? ' hl' : '') + '">';
+    html += '<div class="mj2-cell-h"><span>' + escapeHtml(seatName(s)) + '</span><span class="n">' + ds.length + ' 张</span></div>';
+    html += '<div class="mj2-tiles">' + ds.map((t, k) => mjTileHtml(t, 'sm' + (last && last.seat === s && k === ds.length - 1 ? ' lastd' : ''))).join('') + '</div></div>';
+  });
+  html += '</div><div class="mj2-info"><span>余 ' + (st.wall ? st.wall.length : 0) + ' 张</span><span>庄家 ' + escapeHtml(seatName(st.dealer)) + '</span></div></div>';
+  html += seatCard((me + 1) % n, 'mj2-right', true);
+  html += '<div class="mj2-bottom">';
+  html += '<div class="mj-mymelds">' + mjMeldsHtml(st.melds[me]) + '</div>';
+  html += '<div class="mj-myhand" id="mjHand">' + my.map(t => mjTileHtml(t, (st.drawn === t && st.turn === me ? 'drawn' : ''))).join('') + '</div>';
+  html += '<div class="mj-act" id="mjAct">';
+  const c = st.claim;
+  const myOpts = c ? (c.opts[me] || []) : [];
+  if(st.status === 'done'){
+    html += '<div class="mj-res">' + (st.winner === 'draw' ? '流局' : escapeHtml(seatName(st.winner)) + (st.winType === 'zimo' ? ' 自摸' : ' 胡牌')) + '</div>';
+    html += '<button class="nxg-btn pri" data-act="mjagain">再来一局</button>';
+  } else if(c){
+    if(myOpts.length){
+      if(myOpts.indexOf('hu') >= 0) html += '<button class="nxg-btn pri" data-act="claim:hu">胡</button>';
+      if(myOpts.indexOf('gang') >= 0) html += '<button class="nxg-btn" data-act="claim:gang">杠</button>';
+      if(myOpts.indexOf('peng') >= 0) html += '<button class="nxg-btn" data-act="claim:peng">碰</button>';
+      html += '<button class="nxg-btn" data-act="claim:pass">过</button>';
+    } else {
+      html += '<span class="ddz-hint">等待其他玩家操作…</span>';
+    }
+  } else if(st.turn === me){
+    html += '<span class="ddz-hint">点一张牌打出</span>';
+  } else {
+    html += '<span class="ddz-hint">等待 ' + escapeHtml(seatName(st.turn)) + ' 出牌…</span>';
+  }
+  html += '</div></div></div>';
+  wrap.innerHTML = html;
+}
+
+/* ---------------- 事件：斗地主 / 麻将 ---------------- */
+function bindTableEvents(){
+  const board = byId('nxgBoard');
+  if(!board || board.dataset.pg) return;
+  board.dataset.pg = '1';
+  board.addEventListener('click', e => {
+    const actBtn = e.target.closest('[data-act]');
+    if(actBtn){
+      const v = actBtn.dataset.act;
+      if(v.indexOf('bid:') === 0) return tableAct({ do:'bid', take: v === 'bid:1' });
+      if(v === 'play'){
+        if(!G.sel.length){ toast('先选牌', 'err'); return; }
+        return tableAct({ do:'play', cards: G.sel.slice() });
+      }
+      if(v === 'pass') return tableAct({ do:'pass' });
+      if(v.indexOf('claim:') === 0) return tableAct({ do:'claim', choice: v.split(':')[1] });
+      if(v === 'again' || v === 'mjagain'){ G.sel = []; return tableAct({ do:'again' }); }
+      return;
+    }
+    const card = e.target.closest('.ddz-card[data-c]');
+    if(card){
+      const c = +card.dataset.c;
+      const i = G.sel.indexOf(c);
+      if(i >= 0) G.sel.splice(i, 1); else G.sel.push(c);
+      renderBoard();
+      return;
+    }
+    const tile = e.target.closest('.mj-tile[data-t]');
+    if(tile && tile.closest('.mj-myhand')){
+      if(G.st && G.st.g === 'mj' && G.st.turn === G.seat && !G.st.claim && G.st.status === 'playing'){
+        tableAct({ do:'discard', tile: +tile.dataset.t });
+      }
+    }
+  });
+}
+
+function tableAct(a){
+  if(G.seat < 0 || G.seat >= needCnt()){ toast('房间已满，你在旁观', 'err'); return; }
+  if(a.do === 'play' && G.st){
+    const combo = DDZ.analyze(a.cards || []);
+    if(!combo){ toast('这不是合法牌型', 'err'); return; }
+    const st0 = G.st;
+    if(st0.last && st0.last.seat !== G.seat && !DDZ.beats(combo, st0.last.combo)){ toast('压不过桌面这手牌', 'err'); return; }
+  }
+  if(a.do === 'discard' && G.st){
+    if(G.st.turn !== G.seat){ toast('还没轮到你', 'err'); return; }
+    if(G.st.claim){ toast('等待其他人碰杠胡', 'err'); return; }
+  }
+  if(a.do === 'again'){
+    if(G.role === 'host'){
+      G.st = G.game === 'ddz' ? newDdz() : newMj();
+      if(G.players.length >= needCnt()) G.st.status = 'playing';
+      G.sel = [];
+      pushState(); render();
+    } else send({ k:'act', a });
+    return;
+  }
+  if(G.role === 'host'){
+    if(a.do === 'bid') beep(620, 0.08, 'triangle');
+    if(a.do === 'play') beep(480, 0.09, 'triangle');
+    if(a.do === 'discard') beep(520, 0.07, 'triangle');
+    applyAct(G.seat, a);
+    G.sel = [];
+  } else {
+    send({ k:'act', a });
+    if(a.do === 'play' || a.do === 'discard') G.sel = [];
+  }
+}
+
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();
 
 /* 调试钩子 */
-window.__nxgDBG__ = { G, render, onMsg, humanMove, humanPick, switchGame, openPanel, connect, refreshPlayers, freshState, applyMove };
+window.__nxgDBG__ = { G, render, onMsg, humanMove, humanPick, switchGame, openPanel, connect, refreshPlayers, freshState, applyMove, applyAct, tableAct, newDdz, newMj, DDZ, MJ, needCnt, requestUndo, answerUndo, resolveUndo, resultInfo, renderResult, copyText, openInvite, roomLink, doUndo };
 console.log('[Nexus v10] 联机对战已就绪：五子棋 / 井字棋 / 猜拳');
 })();
 </script>
